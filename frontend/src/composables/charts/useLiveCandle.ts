@@ -18,6 +18,7 @@ import { useSocket } from '@/api/socket';
 export type UseLiveCandleReturn = {
     candle: DeepReadonly<Ref<LiveCandle | null>>;
     connected: DeepReadonly<Ref<boolean>>;
+    resumed: DeepReadonly<Ref<number>>; // Counts reconnects after a drop: the bars that closed meanwhile were never sent
 };
 
 /** How many mounted charts want each pair, keyed by `pairKey`. */
@@ -27,8 +28,10 @@ let syncQueued = false;
 
 export function useLiveCandle(key: () => CandlePair, enabled: () => boolean): UseLiveCandleReturn {
     const candle = ref<LiveCandle | null>(null);
+    const resumed = ref(0);
     const { socket, connected } = useSocket();
     let held: CandlePair | null = null;
+    let dropped = false;
 
     function receive(update: EventPayload<'candle:update'>): void {
         const { symbol, timeframe } = key();
@@ -47,7 +50,15 @@ export function useLiveCandle(key: () => CandlePair, enabled: () => boolean): Us
     // The server holds subscriptions per connection, so a reconnect starts with
     // none. Re-asking is what makes a dropped feed resume on its own.
     function resubscribe(): void {
-        if (held !== null) queueSync();
+        if (held === null) return;
+        queueSync();
+        if (!dropped) return;
+        dropped = false;
+        resumed.value += 1;
+    }
+
+    function noteDrop(): void {
+        if (held !== null) dropped = true;
     }
 
     /** One message for every chart that changed in the same tick, a page's mount included. */
@@ -62,6 +73,7 @@ export function useLiveCandle(key: () => CandlePair, enabled: () => boolean): Us
 
     socket.on('candle:update', receive);
     socket.on('connect', resubscribe);
+    socket.on('disconnect', noteDrop);
 
     watch(
         () => [key().symbol, key().timeframe, enabled()] as const,
@@ -77,10 +89,11 @@ export function useLiveCandle(key: () => CandlePair, enabled: () => boolean): Us
     onScopeDispose(() => {
         socket.off('candle:update', receive);
         socket.off('connect', resubscribe);
+        socket.off('disconnect', noteDrop);
         if (held !== null) hold(null);
     });
 
-    return { candle: readonly(candle), connected };
+    return { candle: readonly(candle), connected, resumed: readonly(resumed) };
 }
 
 function claim(pair: CandlePair): void {

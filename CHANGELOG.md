@@ -46,6 +46,7 @@ here marks a point in development, and its date is the day the number was set.
 - A chart opened while the market is open shows the candle still being built straight away. It used to appear only with the next trade, so a quiet symbol could show a gap for most of a minute, and changing the moving averages hid it again.
 - An intraday chart opened during the session no longer misses the bar that closed in the last minute. The newest page of bars was cached for 60 seconds, so the chart could show a gap before the live candle until the page was reloaded after the cache expired.
 - A quiet symbol's last trade reaches the chart and the watchlist within about a second. A trade less than half a second after the previous one used to wait until the bar closed, so both could show an older price for up to a minute.
+- A chart whose live connection dropped fills in the bars that closed while it was away once it reconnects. They used to stay missing until the page was reloaded.
 - Deleting a watchlist that fails keeps the dialog open with the reason, instead of closing as if it had worked. A row that cannot be moved or removed says so in a notice, and a refused name shows only in its dialog, not again on the panel behind it.
 
 ### Removed

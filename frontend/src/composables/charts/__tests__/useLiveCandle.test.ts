@@ -150,6 +150,35 @@ describe('subscribing', () => {
         expect(watches()).toHaveLength(2);
         expect(watches()[1]).toEqual(watches()[0]);
     });
+
+    it('counts a reconnect after a drop, because the bars that closed meanwhile were never sent', () => {
+        const { live } = inScope(() => ({ symbol: 'AAPL', timeframe: 'intraday1m' }));
+
+        socket.deliver('disconnect', 'transport close');
+        socket.deliver('connect', undefined);
+
+        expect(live.resumed.value).toBe(1);
+    });
+
+    it('does not count the first connect, which the history load already covers', () => {
+        const { live } = inScope(() => ({ symbol: 'AAPL', timeframe: 'intraday1m' }));
+
+        socket.deliver('connect', undefined);
+
+        expect(live.resumed.value).toBe(0);
+    });
+
+    it('does not count a drop while the feed is switched off', () => {
+        const { live } = inScope(
+            () => ({ symbol: 'AAPL', timeframe: 'intraday1m' }),
+            () => false,
+        );
+
+        socket.deliver('disconnect', 'transport close');
+        socket.deliver('connect', undefined);
+
+        expect(live.resumed.value).toBe(0);
+    });
 });
 
 describe('receiving', () => {
@@ -185,12 +214,13 @@ describe('receiving', () => {
 });
 
 describe('teardown', () => {
-    it('unbinds both handlers, so a closed chart stops receiving', () => {
+    it('unbinds every handler, so a closed chart stops receiving', () => {
         const { stop } = inScope(() => ({ symbol: 'AAPL', timeframe: 'daily' }));
 
         stop();
 
         expect(socket.listeners('candle:update')).toBe(0);
         expect(socket.listeners('connect')).toBe(0);
+        expect(socket.listeners('disconnect')).toBe(0);
     });
 });

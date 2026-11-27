@@ -374,3 +374,48 @@ describe('applyLive', () => {
         await vi.waitFor(() => expect(chart.bars.value.map((bar) => bar.time)).toEqual(['2026-02-27', '2026-03-02']));
     });
 });
+
+describe('catchUp', () => {
+    const sma = (times: string[]): Record<string, unknown> => ({
+        overlays: [{ type: 'SMA', period: 10, points: times.map((time) => ({ time, value: 9 })) }],
+    });
+
+    it('merges the newest page over the bars held, keeping the older ones', async () => {
+        mock.on('GET /api/charts/AAPL', series(['2026-03-02', '2026-03-03'], sma(['2026-03-02', '2026-03-03'])));
+        const { chart } = inScope(() => ({ symbol: 'AAPL', timeframe: 'daily' }));
+        await vi.waitFor(() => expect(chart.bars.value).toHaveLength(2));
+
+        // The feed was down while 2026-03-04 closed
+        mock.on('GET /api/charts/AAPL', series(['2026-03-03', '2026-03-04'], sma(['2026-03-03', '2026-03-04'])));
+        await chart.catchUp();
+
+        const days = ['2026-03-02', '2026-03-03', '2026-03-04'];
+        expect(chart.bars.value.map((bar) => bar.time)).toEqual(days);
+        expect(chart.volume.value.map((point) => point.time)).toEqual(days);
+        expect(chart.overlays.value[0]?.points.map((point) => point.time)).toEqual(days);
+    });
+
+    it('draws the kept live candle after the page', async () => {
+        mock.on('GET /api/charts/AAPL', series(['2026-03-02']));
+        const { chart } = inScope(() => ({ symbol: 'AAPL', timeframe: 'daily' }));
+        await vi.waitFor(() => expect(chart.bars.value).toHaveLength(1));
+        chart.applyLive({ time: '2026-03-04', open: 99, high: 99, low: 99, close: 99, volume: 5 });
+
+        mock.on('GET /api/charts/AAPL', series(['2026-03-02', '2026-03-03']));
+        await chart.catchUp();
+
+        expect(chart.bars.value.map((bar) => bar.close)).toEqual([10, 10, 99]);
+    });
+
+    it('keeps the bars drawn when the read fails', async () => {
+        mock.on('GET /api/charts/AAPL', series(['2026-03-02']));
+        const { chart } = inScope(() => ({ symbol: 'AAPL', timeframe: 'daily' }));
+        await vi.waitFor(() => expect(chart.bars.value).toHaveLength(1));
+
+        mock.on('GET /api/charts/AAPL', { error: 'INTERNAL' }, { status: 500 });
+        await chart.catchUp();
+
+        expect(chart.bars.value).toHaveLength(1);
+        expect(chart.error.value).toBeNull();
+    });
+});

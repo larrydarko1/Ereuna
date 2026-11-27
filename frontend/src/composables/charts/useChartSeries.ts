@@ -38,6 +38,7 @@ export type UseChartSeriesReturn = {
     exhausted: Readonly<Ref<boolean>>; // True once a page comes back empty: there is nothing older to ask for.
     loadOlder: () => Promise<void>;
     reload: () => Promise<void>;
+    catchUp: () => Promise<void>; // Re-read the newest page over the bars held, without blanking the chart
     applyLive: (candle: LiveBar) => void; // Fold the in-progress candle into the series
 };
 
@@ -159,6 +160,44 @@ export function useChartSeries(key: () => ChartSeriesKey): UseChartSeriesReturn 
         }
     }
 
+    /**
+     * Merge the newest page over the bars held, after the live feed was down.
+     * Bars that closed while it was away were never sent, and a reload would
+     * blank the chart and lose the pages scrolled back to, so the page replaces
+     * only the stretch it covers and everything older stays.
+     */
+    async function catchUp(): Promise<void> {
+        const { symbol, timeframe } = key();
+        if (symbol === '' || bars.value.length === 0) return;
+
+        const ticket = sequence;
+        try {
+            const { data } = await getSeries(symbol, { timeframe });
+            if (ticket !== sequence) return;
+
+            const first = data.candles[0];
+            if (first === undefined) return;
+            const from = timeValue(toTime(first.time, timeframe));
+            const before = (point: { time: Time }): boolean => timeValue(point.time) < from;
+
+            bars.value = [...bars.value.filter(before), ...data.candles.map((candle) => toBar(candle, timeframe))];
+            volume.value = [
+                ...volume.value.filter(before),
+                ...data.volume.map((point) => ({ time: toTime(point.time, timeframe), value: point.value })),
+            ];
+            overlays.value = data.overlays.map((overlay) => {
+                const fresh = toOverlay(overlay, timeframe);
+                const held = overlays.value.find(
+                    (series) => series.type === fresh.type && series.period === fresh.period,
+                );
+                return { ...fresh, points: [...(held?.points.filter(before) ?? []), ...fresh.points] };
+            });
+            if (latestLive !== null) applyLive(latestLive.candle);
+        } catch {
+            // Left quiet: the bars drawn stay, and the feed carries on from the next candle
+        }
+    }
+
     function reset(): void {
         bars.value = [];
         volume.value = [];
@@ -224,6 +263,7 @@ export function useChartSeries(key: () => ChartSeriesKey): UseChartSeriesReturn 
         exhausted: readonly(exhausted),
         loadOlder,
         reload: load,
+        catchUp,
         applyLive,
     };
 }

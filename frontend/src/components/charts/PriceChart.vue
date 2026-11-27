@@ -613,6 +613,10 @@ watch(
         if (candle !== null) series.applyLive(candle);
     },
 );
+watch(
+    () => live.resumed.value,
+    () => void series.catchUp(),
+);
 watch(tool, applyTool);
 
 // A different chart is a different set of annotations. What is on screen

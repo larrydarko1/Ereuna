@@ -8,6 +8,7 @@ import { chartSeries, noDrawings, preferences } from '@/__tests__/support/answer
 import { assetProfile } from '@/__tests__/support/assets';
 import { elementOf, getElement } from '@/__tests__/support/dom';
 import { mockApi } from '@/__tests__/support/msw';
+import { socket } from '@/__tests__/support/socket';
 import { clearAuth } from '@/api/client';
 import PriceChart from '@/components/charts/PriceChart.vue';
 import { loadPreferences } from '@/composables/data/usePreferences';
@@ -80,6 +81,7 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
 });
 
 describe('PriceChart', () => {
@@ -337,6 +339,22 @@ describe('PriceChart', () => {
         expect(wrapper.find('.toolbar').exists()).toBe(false);
         expect(timeframes(wrapper).length).toBeGreaterThan(0);
         wrapper.unmount();
+    });
+
+    it('re-reads the newest bars when the live feed comes back after a drop', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-07-15T14:00:00Z'));
+        // Charts mounted by earlier tests would answer the reconnect too
+        socket.reset();
+        await chart({ profile: profile({ exchange: 'NASDAQ' }) });
+        const reads = (): number => api.calls.filter((call) => call.path === '/api/charts/AAPL').length;
+        const before = reads();
+
+        socket.deliver('disconnect', 'transport close');
+        socket.deliver('connect', undefined);
+        await flushPromises();
+
+        expect(reads()).toBe(before + 1);
     });
 
     it('tears the chart down when it goes away', async () => {
