@@ -31,6 +31,7 @@ type OpenBucket = {
     close: number;
     volume?: number; // never set yet: threshold 6 sends prices without sizes, so the nightly bar brings the volume
     publishedAt: number;
+    unpublished: boolean; // moved inside the throttle window, so the feed still shows an older price
 };
 
 const openBuckets = new Gauge({
@@ -56,35 +57,44 @@ export function applyTrade(symbol: string, price: number, at: number, now: numbe
         const open = buckets.get(symbol);
         const start = bucketStart(timeframe, at);
 
-        if (open?.start !== start) {
-            if (open !== undefined) close(timeframe, symbol, open);
-            buckets.set(symbol, {
-                start,
-                end: bucketEnd(timeframe, at),
-                open: price,
-                high: price,
-                low: price,
-                close: price,
-                publishedAt: 0,
-            });
-        } else {
+        if (open?.start === start) {
             open.high = Math.max(open.high, price);
             open.low = Math.min(open.low, price);
             open.close = price;
+            publishInProgress(timeframe, symbol, open, now);
+            continue;
         }
 
-        publishInProgress(timeframe, symbol, now);
+        if (open !== undefined) close(timeframe, symbol, open);
+        const opened: OpenBucket = {
+            start,
+            end: bucketEnd(timeframe, at),
+            open: price,
+            high: price,
+            low: price,
+            close: price,
+            publishedAt: 0,
+            unpublished: false,
+        };
+        buckets.set(symbol, opened);
+        publishInProgress(timeframe, symbol, opened, now);
     }
 }
 
-/** Finalise every bucket whose end has passed. */
+/**
+ * Finalise every bucket whose end has passed, and send the last move of any
+ * other that the throttle held back.
+ */
 export function sweep(now: number = Date.now()): void {
     for (const timeframe of AGGREGATOR_TIMEFRAMES) {
         const buckets = bucketsFor(timeframe);
         for (const [symbol, bucket] of buckets) {
-            if (now < bucket.end) continue;
-            close(timeframe, symbol, bucket);
-            buckets.delete(symbol);
+            if (now >= bucket.end) {
+                close(timeframe, symbol, bucket);
+                buckets.delete(symbol);
+                continue;
+            }
+            if (bucket.unpublished) publishInProgress(timeframe, symbol, bucket, now);
         }
         openBuckets.set({ timeframe }, buckets.size);
     }
@@ -123,6 +133,7 @@ export function seedWeekly(bars: readonly CandleDoc[]): void {
             low: bar.low,
             close: bar.close,
             publishedAt: 0,
+            unpublished: false,
         });
     }
     openBuckets.set({ timeframe: '1w' }, buckets.size);
@@ -145,12 +156,17 @@ function close(timeframe: AggregatorTimeframe, symbol: string, bucket: OpenBucke
 /**
  * Republish the bucket as it currently stands, at most once per throttle window.
  * A liquid symbol prints many times a second and every print moves the same
- * bar, so without the floor the feed is mostly redundant updates.
+ * bar, so without the floor the feed is mostly redundant updates. A move held
+ * back is marked, and the sweep sends it once the window has passed: a quiet
+ * symbol's last trade otherwise waited for the bar to close, up to a minute.
  */
-function publishInProgress(timeframe: AggregatorTimeframe, symbol: string, now: number): void {
-    const bucket = bucketsFor(timeframe).get(symbol);
-    if (bucket === undefined || now - bucket.publishedAt < config.candles.publishThrottleMs) return;
+function publishInProgress(timeframe: AggregatorTimeframe, symbol: string, bucket: OpenBucket, now: number): void {
+    if (now - bucket.publishedAt < config.candles.publishThrottleMs) {
+        bucket.unpublished = true;
+        return;
+    }
     bucket.publishedAt = now;
+    bucket.unpublished = false;
     publishCandle(toMessage(timeframe, toDoc(symbol, bucket), { final: false }));
 }
 

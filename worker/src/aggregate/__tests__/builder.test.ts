@@ -107,6 +107,32 @@ describe('sweep', () => {
         expect(written('1m')).toHaveLength(1);
     });
 
+    it('sends the last move the throttle held back, once its window has passed', () => {
+        applyTrade('AAPL', 100, at('2026-09-03T14:37:10Z'), 1000);
+        applyTrade('AAPL', 101, at('2026-09-03T14:37:11Z'), 1200);
+
+        // Swept times stand in for the wall clock: still inside 14:37
+        sweep(1300);
+        expect(sent('1m')).toHaveLength(1);
+
+        sweep(1500);
+        expect(sent('1m').map((message) => [message.close, message.final])).toEqual([
+            [100, false],
+            [101, false],
+        ]);
+    });
+
+    it('sends nothing more when no trade was held back', () => {
+        applyTrade('AAPL', 100, at('2026-09-03T14:37:10Z'), 1000);
+        applyTrade('AAPL', 101, at('2026-09-03T14:37:11Z'), 1200);
+        sweep(1500);
+
+        sweep(2500);
+        sweep(3500);
+
+        expect(sent('1m')).toHaveLength(2);
+    });
+
     it('leaves the longer timeframes open when only the minute bar has ended', () => {
         applyTrade('AAPL', 100, at('2026-09-03T14:37:10Z'), 1000);
         enqueue.mockClear();
