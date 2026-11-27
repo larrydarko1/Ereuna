@@ -75,6 +75,11 @@ export function useChartSeries(key: () => ChartSeriesKey): UseChartSeriesReturn 
     let cursor: string | null = null;
     let paging = false;
 
+    // The feed sends the open candle once, on subscribe, and usually before the
+    // history has answered; a reload for new overlays gets no resend at all.
+    // Kept here, it is folded in after every load instead of waiting for a trade.
+    let latestLive: { pair: string; candle: LiveBar } | null = null;
+
     // Bumped on every request and on every reset. A response whose sequence is
     // no longer current belongs to a symbol the user has already left.
     let sequence = 0;
@@ -87,6 +92,7 @@ export function useChartSeries(key: () => ChartSeriesKey): UseChartSeriesReturn 
         const ticket = (sequence += 1);
 
         reset();
+        if (latestLive?.pair !== pairOf(symbol, timeframe)) latestLive = null;
         if (symbol === '') return;
 
         pending.value = true;
@@ -100,6 +106,7 @@ export function useChartSeries(key: () => ChartSeriesKey): UseChartSeriesReturn 
             cursor = data.candles[0]?.time ?? null;
             exhausted.value = data.candles.length === 0;
             error.value = null;
+            if (latestLive !== null) applyLive(latestLive.candle);
         } catch (cause) {
             if (ticket !== sequence) return;
             error.value = apiErrorMessage(cause, i18n.global.t('errors.INTERNAL'));
@@ -163,7 +170,10 @@ export function useChartSeries(key: () => ChartSeriesKey): UseChartSeriesReturn 
 
     function applyLive(candle: LiveBar): void {
         const { symbol, timeframe } = key();
-        if (symbol === '' || bars.value.length === 0) return;
+        if (symbol === '') return;
+
+        latestLive = { pair: pairOf(symbol, timeframe), candle };
+        if (bars.value.length === 0) return;
 
         const time = toTime(candle.time, timeframe);
         const last = bars.value[bars.value.length - 1];
@@ -234,6 +244,10 @@ function toOverlay(overlay: ChartOverlay, timeframe: ChartTimeframe): OverlaySer
         period: overlay.period,
         points: overlay.points.map((point) => ({ time: toTime(point.time, timeframe), value: point.value })),
     };
+}
+
+function pairOf(symbol: string, timeframe: ChartTimeframe): string {
+    return `${symbol}|${timeframe}`;
 }
 
 /** Merge an older page's overlay points in front of the ones already plotted. */

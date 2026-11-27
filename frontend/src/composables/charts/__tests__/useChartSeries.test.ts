@@ -328,11 +328,49 @@ describe('applyLive', () => {
         expect(chart.bars.value).toHaveLength(2);
     });
 
-    it('does nothing on an empty chart', () => {
+    it('keeps a candle that arrives before the history and draws it once the history lands', async () => {
+        mock.on('GET /api/charts/AAPL', series(['2026-03-02']));
         const { chart } = inScope(() => ({ symbol: 'AAPL', timeframe: 'daily' }));
 
+        // The socket's snapshot is one Redis read; the history is still in flight
+        chart.applyLive(live('2026-03-03', 99));
+        expect(chart.bars.value).toEqual([]);
+
+        await vi.waitFor(() => expect(chart.bars.value.map((bar) => bar.close)).toEqual([10, 99]));
+        expect(chart.volume.value.map((point) => point.value)).toEqual([100, 5]);
+    });
+
+    it('draws the open candle again after a reload for new moving averages', async () => {
+        const overlays = ref('SMA10');
+        mock.on('GET /api/charts/AAPL', series(['2026-03-02']));
+        const { chart } = inScope(() => ({ symbol: 'AAPL', timeframe: 'daily', overlays: overlays.value }));
+        await vi.waitFor(() => expect(chart.bars.value).toHaveLength(1));
         chart.applyLive(live('2026-03-03', 99));
 
-        expect(chart.bars.value).toEqual([]);
+        mock.on(
+            'GET /api/charts/AAPL',
+            series(['2026-03-02'], {
+                overlays: [{ type: 'EMA', period: 50, points: [{ time: '2026-03-02', value: 8 }] }],
+            }),
+        );
+
+        // The feed's pair has not changed, so it sends nothing new
+        overlays.value = 'SMA10,EMA50';
+
+        await vi.waitFor(() => expect(chart.overlays.value).toHaveLength(1));
+        expect(chart.bars.value.map((bar) => bar.close)).toEqual([10, 99]);
+    });
+
+    it('forgets the kept candle when the symbol changes', async () => {
+        const symbol = ref('AAPL');
+        mock.on('GET /api/charts/AAPL', series(['2026-03-02']));
+        mock.on('GET /api/charts/MSFT', series(['2026-02-27', '2026-03-02']));
+        const { chart } = inScope(() => ({ symbol: symbol.value, timeframe: 'daily' }));
+        await vi.waitFor(() => expect(chart.bars.value).toHaveLength(1));
+        chart.applyLive(live('2026-03-03', 99));
+
+        symbol.value = 'MSFT';
+
+        await vi.waitFor(() => expect(chart.bars.value.map((bar) => bar.time)).toEqual(['2026-02-27', '2026-03-02']));
     });
 });
