@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ZodType } from 'zod';
 
 import { CHART_TIMEFRAMES, OHLCV_COLLECTIONS } from '@ereuna/shared';
@@ -38,6 +38,10 @@ beforeEach(() => {
     db.current = fakeDb();
     cache.keys = [];
     cache.options = [];
+});
+
+afterEach(() => {
+    vi.useRealTimers();
 });
 
 describe('barSeries', () => {
@@ -103,5 +107,59 @@ describe('barSeries', () => {
     it('answers a symbol with no bars as an empty series', async () => {
         db.current = fakeDb({ [OHLCV_COLLECTIONS.daily]: [] });
         await expect(barSeries('NEWCO', 'daily')).resolves.toEqual({ candles: [], volume: [] });
+    });
+});
+
+describe('barSeries during the session', () => {
+    // 2026-07-15 is a Wednesday; New York is UTC-4, so the bell rings at 20:00Z
+    const at = (iso: string): void => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(iso));
+    };
+
+    it('reads the newest intraday page from the database, so a bar that just closed is in it', async () => {
+        at('2026-07-15T14:00:00Z');
+        db.current = fakeDb({ [OHLCV_COLLECTIONS.intraday1m]: newestFirst(2) });
+
+        const series = await barSeries('AAPL', 'intraday1m');
+
+        expect(cache.keys).toEqual([]);
+        expect(series.candles).toHaveLength(2);
+    });
+
+    it('still skips the cache in the minute after the close, while the last bar is written', async () => {
+        at('2026-07-15T20:00:30Z');
+        db.current = fakeDb({ [OHLCV_COLLECTIONS.intraday1m]: [] });
+
+        await barSeries('AAPL', 'intraday1m');
+
+        expect(cache.keys).toEqual([]);
+    });
+
+    it('caches the newest intraday page once the session is over', async () => {
+        at('2026-07-15T20:01:30Z');
+        db.current = fakeDb({ [OHLCV_COLLECTIONS.intraday1m]: [] });
+
+        await barSeries('AAPL', 'intraday1m');
+
+        expect(cache.keys).toEqual(['m:bars:AAPL:intraday1m:latest']);
+    });
+
+    it('caches older intraday pages, which no longer change', async () => {
+        at('2026-07-15T14:00:00Z');
+        db.current = fakeDb({ [OHLCV_COLLECTIONS.intraday1m]: [] });
+
+        await barSeries('AAPL', 'intraday1m', { before: new Date('2026-07-15T13:45:00.000Z') });
+
+        expect(cache.keys).toEqual(['m:bars:AAPL:intraday1m:2026-07-15T13:45:00.000Z']);
+    });
+
+    it('caches the daily page, whose open bar the live feed redraws', async () => {
+        at('2026-07-15T14:00:00Z');
+        db.current = fakeDb({ [OHLCV_COLLECTIONS.daily]: [] });
+
+        await barSeries('AAPL', 'daily');
+
+        expect(cache.keys).toEqual(['m:bars:AAPL:daily:latest']);
     });
 });

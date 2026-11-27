@@ -44,6 +44,7 @@ here marks a point in development, and its date is the day the number was set.
 - A portfolio dialog's failure shows in that dialog only. It used to show again on the page behind, stay there after Cancel, and reappear in the next dialog opened.
 - The portfolio says so when its trades or the monthly breakdown cannot be loaded. The trade list used to stay empty and the breakdown button did nothing.
 - A chart opened while the market is open shows the candle still being built straight away. It used to appear only with the next trade, so a quiet symbol could show a gap for most of a minute, and changing the moving averages hid it again.
+- An intraday chart opened during the session no longer misses the bar that closed in the last minute. The newest page of bars was cached for 60 seconds, so the chart could show a gap before the live candle until the page was reloaded after the cache expired.
 - Deleting a watchlist that fails keeps the dialog open with the reason, instead of closing as if it had worked. A row that cannot be moved or removed says so in a notice, and a refused name shows only in its dialog, not again on the panel behind it.
 
 ### Removed
