@@ -157,6 +157,7 @@ async function runNamed(action: () => Promise<void>, failure: string): Promise<v
  */
 function selectSymbol(symbol: string): void {
     selectedSymbol.value = symbol;
+    // eslint-disable-next-line larry/catch-reports -- fire and forget, as above: the chart beside the table has already moved
     if (symbol !== '') patchPreferences({ defaultSymbol: symbol }).catch(() => undefined);
 }
 

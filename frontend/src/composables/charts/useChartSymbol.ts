@@ -35,8 +35,7 @@ export function useChartSymbol(): UseChartSymbolReturn {
         if (target === '' || target === routeSymbol.value) return;
 
         await router.push({ name: 'Charts', params: { symbol: target } });
-        // Fire and forget: the chart has already moved, and a failed write only
-        // means the next fresh visit opens on the previous default.
+        // eslint-disable-next-line larry/catch-reports -- fire and forget: the chart has already moved, and a failed write only means the next fresh visit opens on the previous default
         patchPreferences({ defaultSymbol: target }).catch(() => undefined);
     }
 

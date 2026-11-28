@@ -125,6 +125,7 @@ async function submitSymbol(): Promise<void> {
 // A row that did not move or did not go shows nothing of the failure itself
 async function changeRows(action: () => Promise<void>): Promise<void> {
     const failure = await attempt(action);
+    // eslint-disable-next-line larry/notify-translated -- `attempt` returns the client interceptor's translation of the API's code, or this file's `t()` fallback
     if (failure !== null) notify.error(failure);
 }
 
