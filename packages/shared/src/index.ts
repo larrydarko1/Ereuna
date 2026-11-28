@@ -23,6 +23,7 @@ export * from '#market/numeric.js';
 export * from '#market/overview.js';
 export * from '#market/realtime.js';
 export * from '#requests/chart.js';
+export * from '#requests/client-error.js';
 export * from '#requests/fields.js';
 export * from '#requests/identity.js';
 export * from '#requests/note.js';

@@ -368,7 +368,8 @@ export default defineConfig({
         // `tiers` names a fourth tier on top of the standard's three. `assetLimiter` is for
         // /api/logos: one screener page paints fifty logos at once and a table scroll paints
         // hundreds, so its ceiling is there to bound a scraper, not to pace a browser (see
-        // the header of rate-limiters.ts).
+        // the header of rate-limiters.ts). `reportLimiter` is for /api/client-errors: a bucket
+        // of its own, so a tab stuck in a crash loop never spends its user's real requests.
         //
         // `optionalAuth` — `app.use(optionalAuth)` sits above every `/api/*` mount so the
         // limiters key by user when a token is present. Registered below them, `req.userId`
@@ -442,7 +443,7 @@ export default defineConfig({
             schemas: 'packages/shared/src/requests/fields.ts',
             apiClient: 'frontend/src/api/client.ts',
             packageJson: 'api/package.json',
-            tiers: ['strictLimiter', 'standardLimiter', 'relaxedLimiter', 'assetLimiter'],
+            tiers: ['strictLimiter', 'standardLimiter', 'relaxedLimiter', 'assetLimiter', 'reportLimiter'],
             optionalAuth: 'optionalAuth',
             responses: {
                 helper: 'api/src/lib/send.ts',
@@ -665,8 +666,9 @@ export default defineConfig({
             healthzHandlers: [{ file: 'api/src/index.ts' }],
             routeLabel: { file: 'api/src/lib/metrics.ts', fn: 'routeLabel' },
         },
-        // `unauthenticatedMounts` and `fileRoutes` — /api/logos is the one mount without
-        // requireAuth besides /api/auth. An `<img>` carries no token, so three controls
+        // `unauthenticatedMounts` and `fileRoutes` — /api/logos and /api/client-errors are the
+        // mounts without requireAuth besides /api/auth. A page can crash before anyone signs in,
+        // so crash notes take no token; their schema caps every field. An `<img>` carries no token, so three controls
         // stand in for authentication there: both path segments allow-listed by a pattern
         // that cannot express a separator or a dot segment, `sendFile` confined to its root
         // with dotfiles denied, and the request origin checked. SVG responses are
@@ -702,7 +704,7 @@ export default defineConfig({
                 schemasFile: 'packages/shared/src/requests/fields.ts',
                 sanitizer: { file: 'api/src/middleware/sanitizer.ts', fn: 'sanitizeRequest', strip: 'stripUnsafeKeys' },
             },
-            unauthenticatedMounts: ['/api/auth', '/api/logos'],
+            unauthenticatedMounts: ['/api/auth', '/api/logos', '/api/client-errors'],
             fileRoutes: [
                 {
                     file: 'api/src/routes/asset/logos.ts',

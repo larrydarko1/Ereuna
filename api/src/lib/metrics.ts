@@ -7,7 +7,7 @@
  * its own app.
  */
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { collectDefaultMetrics, Histogram, register } from 'prom-client';
+import { collectDefaultMetrics, Counter, Histogram, register } from 'prom-client';
 
 import { isRecord, routeOf } from '@ereuna/shared';
 
@@ -16,6 +16,13 @@ const httpDuration = new Histogram({
     help: 'HTTP request duration in seconds',
     labelNames: ['method', 'route', 'status'],
     buckets: [0.01, 0.05, 0.1, 0.5, 1, 2, 5],
+});
+
+// Labelled by where the browser caught it only: a label from the message would mint a series per crash.
+const clientErrors = new Counter({
+    name: 'client_errors_total',
+    help: 'Crash notes the browser sent about itself',
+    labelNames: ['where'],
 });
 
 let initialized = false;
@@ -36,6 +43,10 @@ export function metricsMiddleware(): RequestHandler {
         });
         next();
     };
+}
+
+export function countClientError(where: string): void {
+    clientErrors.inc({ where });
 }
 
 export async function metricsEndpoint(_req: Request, res: Response): Promise<void> {

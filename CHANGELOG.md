@@ -23,6 +23,7 @@ here marks a point in development, and its date is the day the number was set.
 ### Added
 
 - The API serves `/metrics` for Prometheus: the rate, errors and latency of every route, beside the process metrics the worker and the ingestor already report.
+- A crash in the browser (a component that threw, an error outside Vue, a promise nobody awaited) is now sent to the API and logged beside the server's errors, and counted in `client_errors_total` by where it was caught. The note carries the page's path, never its query string or anything the user typed, and goes to no third party.
 
 ### Changed
 
