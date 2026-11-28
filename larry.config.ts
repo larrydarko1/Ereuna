@@ -637,8 +637,33 @@ export default defineConfig({
             /** The two sanctioned emitters of a code without going through AppError. */
             directCodeEmitters: ['api/src/middleware/validate.ts', 'api/src/lib/rate-limiters.ts'],
         },
+        // No `manifests`: nothing is deployed yet, so the scrape chain goes unchecked and the
+        // rules that read code still run. The worker and the ingestor serve their metrics
+        // and /livez from shared's probe server, so each of their modules names it.
         'metrics': {
-            skip: 'This lint-config refuses a repo with no deployment manifests, and its route-label rule requires `req.baseUrl`, which the API avoids on purpose (see `api/src/lib/metrics.ts`).',
+            metricModules: [
+                { module: 'api/src/lib/metrics.ts', server: 'api/src/index.ts', label: 'api' },
+                ...['builder', 'publisher', 'stream', 'writer'].map((file) => ({
+                    module: `worker/src/aggregate/${file}.ts`,
+                    server: 'packages/shared/src/service/probes.ts',
+                    label: 'worker',
+                })),
+                {
+                    module: 'ingestor/src/tiingo.ts',
+                    server: 'packages/shared/src/service/probes.ts',
+                    label: 'ingestor',
+                },
+            ],
+            listenBeforeInit: { file: 'worker/src/index.ts', listen: 'startProbeServer', slowInit: /connectDb\s*\(/ },
+            livezHandlers: [
+                { file: 'api/src/index.ts' },
+                {
+                    file: 'packages/shared/src/service/probes.ts',
+                    pattern: /if\s*\(\s*path === ['"`]\/livez['"`]\s*\)\s*\{[\s\S]*?\n\s*\}/,
+                },
+            ],
+            healthzHandlers: [{ file: 'api/src/index.ts' }],
+            routeLabel: { file: 'api/src/lib/metrics.ts', fn: 'routeLabel' },
         },
         // `unauthenticatedMounts` and `fileRoutes` — /api/logos is the one mount without
         // requireAuth besides /api/auth. An `<img>` carries no token, so three controls
