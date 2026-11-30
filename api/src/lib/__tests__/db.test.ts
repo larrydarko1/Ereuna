@@ -16,6 +16,11 @@ const state: { connectError: Error | null; closed: number; lastUri: string | nul
 };
 const { config } = await import('@/lib/config.js');
 
+// The driver's own client, which the mock below replaces: a session from it runs
+// an empty transaction without a server, because nothing reaches one until the
+// first operation
+const actual = await vi.importActual<typeof import('mongodb')>('mongodb');
+
 /** The connection is module state, so each test gets an unopened module. */
 let db: typeof import('@/lib/db.js');
 
@@ -105,5 +110,39 @@ describe('closeDb', () => {
     it('is a no-op when nothing was ever opened', async () => {
         await expect(db.closeDb()).resolves.toBeUndefined();
         expect(state.closed).toBe(0);
+    });
+});
+
+describe('inTransaction', () => {
+    const sessions: import('mongodb').ClientSession[] = [];
+
+    beforeEach(async () => {
+        const client = new actual.MongoClient('mongodb://localhost:1');
+        const real = client.startSession.bind(client);
+        state.db = Object.assign(fakeDb(), {
+            client: {
+                startSession: () => {
+                    const session = real();
+                    sessions.push(session);
+                    return session;
+                },
+            },
+        });
+        sessions.length = 0;
+        await db.connectDb();
+    });
+
+    it('runs the work in a transaction and answers with what it returned', async () => {
+        await expect(db.inTransaction((session) => Promise.resolve(session.inTransaction()))).resolves.toBe(true);
+    });
+
+    it('ends the session when the work succeeds', async () => {
+        await db.inTransaction(() => Promise.resolve());
+        expect(sessions.map((session) => session.hasEnded)).toEqual([true]);
+    });
+
+    it('passes the failure on, and still ends the session', async () => {
+        await expect(db.inTransaction(() => Promise.reject(new Error('refused')))).rejects.toThrow('refused');
+        expect(sessions.map((session) => session.hasEnded)).toEqual([true]);
     });
 });

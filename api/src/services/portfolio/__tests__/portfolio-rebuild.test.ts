@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TradeDoc } from '@ereuna/shared';
 
-import { fakeDb, type DbStub } from '@/__tests__/support/mongo.js';
+import { fakeDb, unconnectedSession, type DbStub } from '@/__tests__/support/mongo.js';
 import { recordAt } from '@/__tests__/support/values.js';
 import { AppError } from '@/lib/app-error.js';
 
@@ -18,6 +18,8 @@ vi.mock('@/services/market/index.js', () => ({
         return Promise.resolve(market.schedules);
     },
 }));
+
+const SESSION = unconnectedSession();
 
 const { readTrades, rebuild, validateLog } = await import('@/services/portfolio/portfolio-rebuild.js');
 const { config } = await import('@/lib/config.js');
@@ -142,7 +144,7 @@ describe('rebuild', () => {
     });
 
     it('writes cash, the value history and the statistics back onto the portfolio', async () => {
-        await rebuild(USER_ID, 0);
+        await rebuild(USER_ID, 0, SESSION);
         const set = recordAt(db.current.of('Portfolios').writes[0]?.args, 1, '$set');
 
         expect(set).toHaveProperty('cash');
@@ -152,7 +154,7 @@ describe('rebuild', () => {
     });
 
     it('replaces the whole position set rather than diffing it', async () => {
-        await rebuild(USER_ID, 0);
+        await rebuild(USER_ID, 0, SESSION);
         const writes = db.current.of('Positions').writes;
         expect(writes[0]?.method).toBe('deleteMany');
         expect(writes[0]?.args[0]).toEqual({ userId: USER_ID, portfolioNumber: 0 });
@@ -161,34 +163,45 @@ describe('rebuild', () => {
 
     it('inserts nothing when the replay leaves no open position', async () => {
         db.current = fakeDb({ Trades: [deposit(10_000)], Portfolios: [{ baseValue: 0, leverage: 1 }] });
-        await rebuild(USER_ID, 0);
+        await rebuild(USER_ID, 0, SESSION);
         expect(db.current.of('Positions').writes.map((write) => write.method)).toEqual(['deleteMany']);
     });
 
     it('returns the replayed state alongside the log it came from', async () => {
-        const state = await rebuild(USER_ID, 0);
+        const state = await rebuild(USER_ID, 0, SESSION);
         expect(state.trades).toHaveLength(2);
         expect(state.positions[0]).toMatchObject({ symbol: 'AAPL', side: 'long', shares: 10 });
         expect(state.cash).toBe(9_000);
     });
 
     it('reads only the two fields the replay depends on', async () => {
-        await rebuild(USER_ID, 0);
+        await rebuild(USER_ID, 0, SESSION);
         expect(db.current.of('Portfolios').findOne).toHaveBeenCalledWith(
             { userId: USER_ID, number: 0 },
-            { projection: { baseValue: 1, leverage: 1 } },
+            { projection: { baseValue: 1, leverage: 1 }, session: SESSION },
         );
+    });
+
+    it("reads and writes inside the write's transaction, so the log it replays includes the write", async () => {
+        await rebuild(USER_ID, 0, SESSION);
+
+        expect(db.current.of('Trades').find).toHaveBeenCalledWith(
+            { userId: USER_ID, portfolioNumber: 0 },
+            { session: SESSION },
+        );
+        const writes = ['Positions', 'Portfolios'].flatMap((name) => db.current.of(name).writes);
+        expect(writes.map((write) => write.args.at(-1))).toEqual(writes.map(() => ({ session: SESSION })));
     });
 
     it('rebuilds a slot whose document does not exist yet, at the default leverage', async () => {
         db.current = fakeDb({ Trades: [deposit(1_000)], Portfolios: [] });
         db.current.of('Portfolios').results.findOne = null;
-        await expect(rebuild(USER_ID, 0)).resolves.toMatchObject({ cash: 1_000 });
+        await expect(rebuild(USER_ID, 0, SESSION)).resolves.toMatchObject({ cash: 1_000 });
     });
 
     it('derives dividends on every rebuild rather than writing them into the log', async () => {
         market.schedules = new Map([['AAPL', [{ paymentDate: new Date('2026-02-01T00:00:00.000Z'), amount: 1 }]]]);
-        const state = await rebuild(USER_ID, 0);
+        const state = await rebuild(USER_ID, 0, SESSION);
         expect(state.cash).toBe(9_010);
         expect(db.current.of('Trades').writes).toEqual([]);
     });

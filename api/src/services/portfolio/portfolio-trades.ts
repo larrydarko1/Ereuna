@@ -6,7 +6,7 @@
  * a trade inserted before existing ones is checked against the state that
  * actually preceded it, not against today's cash.
  */
-import type { Collection, ObjectId, WithId } from 'mongodb';
+import type { ClientSession, Collection, ObjectId, WithId } from 'mongodb';
 
 import type { PortfolioDoc, TradeAction, TradeDoc, TradePage, TradeRow } from '@ereuna/shared';
 
@@ -16,12 +16,13 @@ import { getDb } from '@/lib/db.js';
 import { getAsset } from '@/services/market/index.js';
 import {
     applyDeclaredState,
-    getOrCreatePortfolio,
+    getPortfolio,
     writeSettings,
     type DeclaredState,
     type PortfolioSettings,
 } from '@/services/portfolio/portfolio-crud.js';
 import { readTrades, rebuild, validateLog } from '@/services/portfolio/portfolio-rebuild.js';
+import { writePortfolio } from '@/services/portfolio/portfolio-write.js';
 import type { ReplayTrade } from '@/utils/portfolio-replay.js';
 
 /** A validated trade body, normalised: the cash-movement blanks filled and the date parsed. */
@@ -58,24 +59,25 @@ export async function getTradePage(
 }
 
 export async function addTrade(userId: ObjectId, portfolioNumber: number, input: TradeFields): Promise<TradeRow> {
-    const portfolio = await getOrCreatePortfolio(userId, portfolioNumber);
     assertNotFuture(input.tradeDate);
     if (input.symbol !== null) await getAsset(input.symbol);
 
-    const existing = await readTrades(userId, portfolioNumber);
-    if (existing.length >= config.limits.tradesPerPortfolio) {
-        throw new AppError(422, 'TRADE_LIMIT_REACHED', 'portfolio is at the trade limit', {
-            params: { max: config.limits.tradesPerPortfolio },
-        });
-    }
+    return writePortfolio(userId, portfolioNumber, async ({ session, portfolio }) => {
+        const existing = await readTrades(userId, portfolioNumber, { session });
+        if (existing.length >= config.limits.tradesPerPortfolio) {
+            throw new AppError(422, 'TRADE_LIMIT_REACHED', 'portfolio is at the trade limit', {
+                params: { max: config.limits.tradesPerPortfolio },
+            });
+        }
 
-    const candidate: ReplayTrade = { ...settle(input, portfolio), createdAt: new Date() };
-    await validateLog([...existing, candidate], portfolio.leverage);
+        const candidate: ReplayTrade = { ...settle(input, portfolio), createdAt: new Date() };
+        await validateLog([...existing, candidate], portfolio.leverage);
 
-    const result = await collection().insertOne({ userId, portfolioNumber, ...candidate });
-    await rebuild(userId, portfolioNumber);
+        const result = await collection().insertOne({ userId, portfolioNumber, ...candidate }, { session });
+        await rebuild(userId, portfolioNumber, session);
 
-    return toTradeRow({ _id: result.insertedId, userId, portfolioNumber, ...candidate });
+        return toTradeRow({ _id: result.insertedId, userId, portfolioNumber, ...candidate });
+    });
 }
 
 export async function updateTrade(
@@ -84,41 +86,39 @@ export async function updateTrade(
     tradeId: ObjectId,
     input: TradeFields,
 ): Promise<TradeRow> {
-    const [portfolio, original] = await Promise.all([
-        getOrCreatePortfolio(userId, portfolioNumber),
-        getTrade(userId, portfolioNumber, tradeId),
-    ]);
     assertNotFuture(input.tradeDate);
     if (input.symbol !== null) await getAsset(input.symbol);
 
-    const existing = await readTrades(userId, portfolioNumber);
-    const fields = settle(input, portfolio);
-    const edited: ReplayTrade = { ...fields, createdAt: original.createdAt };
-    await validateLog([...withoutTrade(existing, tradeId), edited], portfolio.leverage);
+    return writePortfolio(userId, portfolioNumber, async ({ session, portfolio }) => {
+        const original = await getTrade(userId, portfolioNumber, tradeId, session);
+        const existing = await readTrades(userId, portfolioNumber, { session });
+        const fields = settle(input, portfolio);
+        const edited: ReplayTrade = { ...fields, createdAt: original.createdAt };
+        await validateLog([...withoutTrade(existing, tradeId), edited], portfolio.leverage);
 
-    await collection().updateOne({ _id: tradeId, userId, portfolioNumber }, { $set: fields });
-    await rebuild(userId, portfolioNumber);
+        await collection().updateOne({ _id: tradeId, userId, portfolioNumber }, { $set: fields }, { session });
+        await rebuild(userId, portfolioNumber, session);
 
-    return toTradeRow({ ...original, ...fields });
+        return toTradeRow({ ...original, ...fields });
+    });
 }
 
 export async function deleteTrade(userId: ObjectId, portfolioNumber: number, tradeId: ObjectId): Promise<void> {
-    const [portfolio] = await Promise.all([
-        getOrCreatePortfolio(userId, portfolioNumber),
-        getTrade(userId, portfolioNumber, tradeId),
-    ]);
+    await writePortfolio(userId, portfolioNumber, async ({ session, portfolio }) => {
+        await getTrade(userId, portfolioNumber, tradeId, session);
+        const existing = await readTrades(userId, portfolioNumber, { session });
+        await validateLog(withoutTrade(existing, tradeId), portfolio.leverage);
 
-    const existing = await readTrades(userId, portfolioNumber);
-    await validateLog(withoutTrade(existing, tradeId), portfolio.leverage);
-
-    await collection().deleteOne({ _id: tradeId, userId, portfolioNumber });
-    await rebuild(userId, portfolioNumber);
+        await collection().deleteOne({ _id: tradeId, userId, portfolioNumber }, { session });
+        await rebuild(userId, portfolioNumber, session);
+    });
 }
 
 /**
  * Replace the entire log — the import path.
- * All-or-nothing: the replacement is replayed before anything is written, so a
- * file with one bad row leaves the existing portfolio untouched.
+ * All-or-nothing: the replacement is replayed before the old log is removed, and
+ * the whole replacement is one transaction, so a file with one bad row, or a
+ * failure halfway through writing it, leaves the existing portfolio untouched.
  * Settings land first, because leverage and the default commission are what the
  * incoming trades are judged by: importing a 2:1 book into a slot that happens
  * to hold a cash account would otherwise reject a file consistent with itself.
@@ -134,9 +134,6 @@ export async function replaceTrades(
 ): Promise<number> {
     const { settings = {}, declared = {} } = options;
 
-    await writeSettings(userId, portfolioNumber, settings);
-    const portfolio = await getOrCreatePortfolio(userId, portfolioNumber);
-
     if (inputs.length > config.limits.tradesPerPortfolio) {
         throw new AppError(422, 'TRADE_LIMIT_REACHED', 'import exceeds the trade limit', {
             params: { max: config.limits.tradesPerPortfolio },
@@ -148,24 +145,32 @@ export async function replaceTrades(
     const symbols = [...new Set(inputs.flatMap((input) => (input.symbol === null ? [] : [input.symbol])))];
     await Promise.all(symbols.map((symbol) => getAsset(symbol)));
 
-    // `createdAt` follows the file's row order so that same-day rows replay in
-    // the order they were exported, which is the order they originally settled.
-    const base = Date.now();
-    const candidates: ReplayTrade[] = inputs.map((input, index) => ({
-        ...settle(input, portfolio),
-        createdAt: new Date(base + index),
-    }));
-    await validateLog(candidates, portfolio.leverage);
+    return writePortfolio(userId, portfolioNumber, async ({ session }) => {
+        await writeSettings(userId, portfolioNumber, settings, session);
+        const portfolio = await getPortfolio(userId, portfolioNumber, { session });
 
-    await collection().deleteMany({ userId, portfolioNumber });
-    if (candidates.length > 0) {
-        await collection().insertMany(candidates.map((trade) => ({ userId, portfolioNumber, ...trade })));
-    }
+        // `createdAt` follows the file's row order so that same-day rows replay in
+        // the order they were exported, which is the order they originally settled.
+        const base = Date.now();
+        const candidates: ReplayTrade[] = inputs.map((input, index) => ({
+            ...settle(input, portfolio),
+            createdAt: new Date(base + index),
+        }));
+        await validateLog(candidates, portfolio.leverage);
 
-    await rebuild(userId, portfolioNumber);
-    await applyDeclaredState(userId, portfolioNumber, declared);
+        await collection().deleteMany({ userId, portfolioNumber }, { session });
+        if (candidates.length > 0) {
+            await collection().insertMany(
+                candidates.map((trade) => ({ userId, portfolioNumber, ...trade })),
+                { session },
+            );
+        }
 
-    return candidates.length;
+        await rebuild(userId, portfolioNumber, session);
+        await applyDeclaredState(userId, portfolioNumber, declared, session);
+
+        return candidates.length;
+    });
 }
 
 /**
@@ -218,8 +223,13 @@ function withoutTrade(trades: readonly WithId<TradeDoc>[], tradeId: ObjectId): W
     return trades.filter((trade) => !trade._id.equals(tradeId));
 }
 
-async function getTrade(userId: ObjectId, portfolioNumber: number, tradeId: ObjectId): Promise<WithId<TradeDoc>> {
-    const trade = await collection().findOne({ _id: tradeId, userId, portfolioNumber });
+async function getTrade(
+    userId: ObjectId,
+    portfolioNumber: number,
+    tradeId: ObjectId,
+    session: ClientSession,
+): Promise<WithId<TradeDoc>> {
+    const trade = await collection().findOne({ _id: tradeId, userId, portfolioNumber }, { session });
     if (trade === null) throw new AppError(404, 'TRADE_NOT_FOUND', `trade ${tradeId.toHexString()} not found`);
     return trade;
 }

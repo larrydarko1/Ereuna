@@ -5,7 +5,7 @@
  * interpreted a filter would agree with a wrong one exactly as readily as with
  * a right one, which is the thing these tests exist to catch.
  */
-import { ObjectId } from 'mongodb';
+import { MongoClient, ObjectId, type ClientSession } from 'mongodb';
 import { vi, type Mock } from 'vitest';
 
 /** Every driver method this double answers for; `results` is keyed by it. */
@@ -144,4 +144,12 @@ export function fakeDb(seed: Record<string, unknown[]> = {}): DbStub {
     };
 
     return { collection: vi.fn((name: string) => of(name)), command: vi.fn(() => Promise.resolve({ ok: 1 })), of };
+}
+
+/**
+ * A real driver session from a client that never connects: what a transaction
+ * hands the writes inside it, so a test can check each write was given it.
+ */
+export function unconnectedSession(): ClientSession {
+    return new MongoClient('mongodb://localhost:1').startSession();
 }
