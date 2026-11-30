@@ -46,7 +46,8 @@ const FIXED_SIZES: Partial<Record<number, number>> = {
  * it. `mongorestore` replays an oplog only whole — it refuses `--nsInclude` and
  * `--nsFrom` beside `--oplogReplay` — so this picks out the entries for `from`
  * and renames them to `to`, in the form `mongorestore --oplogReplay` reads.
- * Everything else in an entry is copied byte for byte, as the server wrote it.
+ * Everything else in an entry is copied byte for byte, as the server wrote it,
+ * except the ids that name where the source server stored it.
  * Throws, before anything is restored, when the dump holds no oplog or ran
  * across a command that cannot be moved to another name.
  */
@@ -62,7 +63,7 @@ export function replayableOplog(dumpDir: string, from: string, to: string): Oplo
 
         const entry: unknown = BSON.deserialize(raw);
         if (!isEntry(entry)) throw new Error('the oplog holds an entry with no op, ns or o');
-        if (replays(entry, from)) kept.push(renamed(raw, `${to}${entry.ns.slice(from.length)}`));
+        if (replays(entry, from)) kept.push(renamed(raw, entry.op, `${to}${entry.ns.slice(from.length)}`));
     }
 
     return { bytes: Buffer.concat(kept), writes: kept.length };
@@ -107,12 +108,16 @@ function replaysCommand(ns: string, o: Record<string, unknown>, from: string): b
     return false;
 }
 
-/** The entry with its namespace replaced and its collection id dropped, every other field as written. */
-function renamed(raw: Buffer, ns: string): Buffer {
+/** The entry with its namespace replaced and the source server's storage ids dropped, every other field as written. */
+function renamed(raw: Buffer, op: string, ns: string): Buffer {
     const fields = topLevelFields(raw)
         // The id belongs to the collection on the server the dump came from; replayed
         // with it, a write could reach that collection by id instead of the target by name
         .filter(({ name }) => name !== 'ui')
+        // A command's o2 names the files its collection or index was stored in. Replayed
+        // onto the server they came from, MongoDB 9.0 finds the file taken and aborts.
+        // A write's o2 is which document it changes, and stays
+        .filter(({ name }) => !(op === 'c' && name === 'o2'))
         .map((field) => (field.name === 'ns' ? stringField('ns', ns) : field.bytes));
     const body = Buffer.concat([...fields, Buffer.from([0])]);
 

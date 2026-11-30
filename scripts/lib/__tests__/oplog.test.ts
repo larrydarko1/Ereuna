@@ -101,6 +101,34 @@ describe('replayableOplog', () => {
         expect(kept).toMatchObject({ ns: 'EreunaDrill.$cmd', o: { create: 'Watchlists' } });
     });
 
+    it('drops the storage files a command names, so the server replayed onto creates its own', () => {
+        writeOplog([
+            entry({
+                op: 'c',
+                ns: 'EreunaDB.$cmd',
+                o: { create: 'Trades' },
+                o2: { catalogId: Long.fromNumber(7199), ident: '61ce9741-98cc-4f68-81dc-ae7a7801e43d' },
+            }),
+            entry({
+                op: 'c',
+                ns: 'EreunaDB.$cmd',
+                o: { createIndexes: 'Trades', name: 'userId_1' },
+                o2: { indexIdent: '3ab6355f-edc7-4ceb-98c7-e75b93eb0869' },
+            }),
+        ]);
+
+        const kept = readBack(replayableOplog(dumpDir, 'EreunaDB', 'EreunaDrill').bytes);
+
+        expect(kept).toHaveLength(2);
+        for (const command of kept) expect(command).not.toHaveProperty('o2');
+    });
+
+    it('keeps the document an update names in o2', () => {
+        writeOplog([entry({ op: 'u', ns: 'EreunaDB.Portfolios', o: { $v: 2, diff: {} }, o2: { _id: 7 } })]);
+        const [kept] = readBack(replayableOplog(dumpDir, 'EreunaDB', 'EreunaDrill').bytes);
+        expect(kept?.['o2']).toEqual({ _id: 7 });
+    });
+
     it('refuses a dropDatabase, which replayed under the target name would drop the restore', () => {
         writeOplog([entry({ op: 'c', ns: 'EreunaDB.$cmd', o: { dropDatabase: 1 } })]);
         expect(() => replayableOplog(dumpDir, 'EreunaDB', 'EreunaDrill')).toThrow(
