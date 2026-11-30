@@ -173,12 +173,6 @@ export async function replaceTrades(
     });
 }
 
-/**
- * Fill in what the client left to the portfolio to decide.
- * The default commission is resolved here, once, and stored on the row: the log
- * keeps concrete numbers, so changing the default later cannot re-price a trade
- * that has already settled, and an export replays to the same result anywhere.
- */
 /** The wire shape of a stored trade: a string id, and none of the ownership fields. */
 function toTradeRow(doc: WithId<TradeDoc>): TradeRow {
     return {
@@ -194,6 +188,12 @@ function toTradeRow(doc: WithId<TradeDoc>): TradeRow {
     };
 }
 
+/**
+ * Fill in what the client left to the portfolio to decide.
+ * The default commission is resolved here, once, and stored on the row: the log
+ * keeps concrete numbers, so changing the default later cannot re-price a trade
+ * that has already settled, and an export replays to the same result anywhere.
+ */
 function settle(
     input: TradeFields,
     portfolio: Pick<PortfolioDoc, 'defaultCommission'>,
