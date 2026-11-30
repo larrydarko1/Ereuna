@@ -24,6 +24,18 @@ function entry(fields: { op: string; ns: string; o: Record<string, unknown> } & 
 
 const insert = (ns: string): Buffer => entry({ op: 'i', ns, o: { _id: new ObjectId(), name: 'AAPL' } });
 
+/** A transaction as MongoDB 9.0 logs it: one entry against admin, its writes inside, the session beside them. */
+function transaction(writes: Record<string, unknown>[], o: Record<string, unknown> = {}): Buffer {
+    return entry({
+        lsid: { id: new UUID() },
+        txnNumber: Long.fromNumber(3),
+        op: 'c',
+        ns: 'admin.$cmd',
+        o: { applyOps: writes, ...o },
+        prevOpTime: { ts: new Timestamp({ t: 0, i: 0 }), t: Long.fromNumber(-1) },
+    });
+}
+
 let dumpDir = '';
 
 function writeOplog(entries: Buffer[], { gzip = false } = {}): void {
@@ -142,6 +154,44 @@ describe('replayableOplog', () => {
         ]);
         expect(() => replayableOplog(dumpDir, 'EreunaDB', 'EreunaDrill')).toThrow(
             "the dump ran across a renameCollection touching 'EreunaDB'",
+        );
+    });
+
+    it("unpacks a transaction into its writes, each renamed and stamped with the transaction's time", () => {
+        const tradeId = new ObjectId();
+        const original = transaction([
+            { op: 'i', ns: 'EreunaDB.Trades', ui: new UUID(), o: { _id: tradeId, qty: 2 }, o2: { _id: tradeId } },
+            { op: 'u', ns: 'EreunaDB.Portfolios', ui: new UUID(), o: { $v: 2, diff: { i: { version: 1 } } }, o2: { _id: 7 } },
+        ]);
+        writeOplog([original]);
+
+        const oplog = replayableOplog(dumpDir, 'EreunaDB', 'EreunaDrill');
+
+        const { ts, t, v, wall }: Record<string, unknown> = BSON.deserialize(original, { promoteLongs: false });
+        expect(oplog.writes).toBe(2);
+        expect(readBack(oplog.bytes)).toEqual([
+            { op: 'i', ns: 'EreunaDrill.Trades', o: { _id: tradeId, qty: 2 }, o2: { _id: tradeId }, ts, t, v, wall },
+            { op: 'u', ns: 'EreunaDrill.Portfolios', o: { $v: 2, diff: { i: { version: 1 } } }, o2: { _id: 7 }, ts, t, v, wall },
+        ]);
+    });
+
+    it("leaves out a transaction's writes on another database", () => {
+        writeOplog([
+            transaction([
+                { op: 'i', ns: 'EreunaSim.Trades', ui: new UUID(), o: { _id: new ObjectId() } },
+                { op: 'i', ns: 'EreunaDB.Trades', ui: new UUID(), o: { _id: new ObjectId() } },
+            ]),
+        ]);
+
+        const oplog = replayableOplog(dumpDir, 'EreunaDB', 'EreunaDrill');
+
+        expect(readBack(oplog.bytes).map((kept) => kept['ns'])).toEqual(['EreunaDrill.Trades']);
+    });
+
+    it('refuses a transaction split over several entries', () => {
+        writeOplog([transaction([{ op: 'i', ns: 'EreunaDB.Trades', ui: new UUID(), o: { _id: new ObjectId() } }], { partialTxn: true })]);
+        expect(() => replayableOplog(dumpDir, 'EreunaDB', 'EreunaDrill')).toThrow(
+            "the dump ran across a transaction on 'EreunaDB' split over several entries",
         );
     });
 
