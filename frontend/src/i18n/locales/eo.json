@@ -1066,6 +1066,7 @@
         "BENCHMARK_LIMIT_REACHED": "Vi povas kompari kun maksimume {max} referencindicoj.",
         "TRADE_LIMIT_REACHED": "Paperaro tenas maksimume {max} transakciojn.",
         "POSITION_LIMIT_REACHED": "Paperaro tenas maksimume {max} malfermitajn poziciojn.",
+        "PORTFOLIO_BUSY": "Alia ŝanĝo al tiu paperaro ankoraŭ konserviĝas. Reprovu post momento.",
         "NOTE_NOT_FOUND": "Tiu noto ne plu ekzistas.",
         "NOTE_LIMIT_REACHED": "Vi povas konservi maksimume {max} notojn pri {symbol}.",
         "ASSET_NOT_FOUND": "Neniuj datumoj pri tiu simbolo."

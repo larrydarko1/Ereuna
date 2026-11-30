@@ -1066,6 +1066,7 @@
         "BENCHMARK_LIMIT_REACHED": "يمكنك المقارنة مع {max} مؤشر مرجعي كحد أقصى.",
         "TRADE_LIMIT_REACHED": "تتسع المحفظة لـ {max} صفقة كحد أقصى.",
         "POSITION_LIMIT_REACHED": "تتسع المحفظة لـ {max} مركز مفتوح كحد أقصى.",
+        "PORTFOLIO_BUSY": "لا يزال تغيير آخر على هذه المحفظة قيد الحفظ. أعد المحاولة بعد لحظة.",
         "NOTE_NOT_FOUND": "لم تعد هذه الملاحظة موجودة.",
         "NOTE_LIMIT_REACHED": "يمكنك الاحتفاظ بـ {max} ملاحظة كحد أقصى على {symbol}.",
         "ASSET_NOT_FOUND": "لا توجد بيانات لهذا الرمز."

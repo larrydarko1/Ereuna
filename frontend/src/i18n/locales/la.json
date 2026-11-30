@@ -1066,6 +1066,7 @@
         "BENCHMARK_LIMIT_REACHED": "Ad summum cum {max} normis comparare potes.",
         "TRADE_LIMIT_REACHED": "Scrinium ad summum {max} negotiationes capit.",
         "POSITION_LIMIT_REACHED": "Scrinium ad summum {max} status apertos capit.",
+        "PORTFOLIO_BUSY": "Alia huius scrinii mutatio adhuc servatur. Mox iterum tenta.",
         "NOTE_NOT_FOUND": "Illa nota iam non exstat.",
         "NOTE_LIMIT_REACHED": "Ad summum {max} notas de {symbol} servare potes.",
         "ASSET_NOT_FOUND": "Nulla data de illo signo."

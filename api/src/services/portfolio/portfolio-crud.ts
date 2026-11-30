@@ -18,10 +18,10 @@ import type {
 
 import { AppError } from '@/lib/app-error.js';
 import { config } from '@/lib/config.js';
-import { getDb, inTransaction } from '@/lib/db.js';
+import { getDb } from '@/lib/db.js';
 import { getAsset } from '@/services/market/index.js';
 import { readTrades, rebuild, validateLog } from '@/services/portfolio/portfolio-rebuild.js';
-import { writePortfolio } from '@/services/portfolio/portfolio-write.js';
+import { runPortfolioTransaction, writePortfolio } from '@/services/portfolio/portfolio-write.js';
 
 export type PortfolioSettings = {
     baseValue?: number;
@@ -203,7 +203,7 @@ export async function setBenchmarks(userId: ObjectId, number: number, symbols: r
  */
 export async function deletePortfolio(userId: ObjectId, number: number): Promise<void> {
     const db = getDb();
-    await inTransaction(async (session) => {
+    await runPortfolioTransaction(async (session) => {
         const result = await collection().deleteOne({ userId, number }, { session });
         if (result.deletedCount === 0) throw new AppError(404, 'PORTFOLIO_NOT_FOUND', `portfolio ${number} not found`);
 

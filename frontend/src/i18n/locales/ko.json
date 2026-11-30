@@ -1066,6 +1066,7 @@
         "BENCHMARK_LIMIT_REACHED": "벤치마크는 최대 {max}개까지 비교할 수 있습니다.",
         "TRADE_LIMIT_REACHED": "포트폴리오 하나에 최대 {max}건의 거래를 담을 수 있습니다.",
         "POSITION_LIMIT_REACHED": "포트폴리오 하나에 최대 {max}개의 미결제 포지션을 담을 수 있습니다.",
+        "PORTFOLIO_BUSY": "이 포트폴리오의 다른 변경 사항을 아직 저장하고 있습니다. 잠시 후 다시 시도해 주세요.",
         "NOTE_NOT_FOUND": "해당 메모는 더 이상 존재하지 않습니다.",
         "NOTE_LIMIT_REACHED": "{symbol}에 대한 메모는 최대 {max}개까지 보관할 수 있습니다.",
         "ASSET_NOT_FOUND": "해당 종목의 데이터가 없습니다."

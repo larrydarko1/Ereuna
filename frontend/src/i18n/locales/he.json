@@ -1066,6 +1066,7 @@
         "BENCHMARK_LIMIT_REACHED": "אפשר להשוות מול {max} מדדי ייחוס לכל היותר.",
         "TRADE_LIMIT_REACHED": "תיק יכול להכיל עד {max} עסקאות.",
         "POSITION_LIMIT_REACHED": "תיק יכול להכיל עד {max} פוזיציות פתוחות.",
+        "PORTFOLIO_BUSY": "שינוי אחר בתיק הזה עדיין נשמר. נסה שוב בעוד רגע.",
         "NOTE_NOT_FOUND": "ההערה הזו כבר לא קיימת.",
         "NOTE_LIMIT_REACHED": "אפשר לשמור עד {max} הערות על {symbol}.",
         "ASSET_NOT_FOUND": "אין נתונים עבור הסימול הזה."

@@ -163,12 +163,12 @@ test.describe('Export and import', () => {
     });
 });
 
+// These send what two tabs would, straight to the API, on slots no other spec uses
 test.describe('Saving at the same time', () => {
     // Two tabs saving at once both used to read the log before either wrote, so
     // each buy was checked against cash the other had already spent
     test('two buys sent together cannot both spend the same cash', async ({ authedPage: page }) => {
         const asset = await seedAsset();
-        await openSlot(page, 9);
 
         const accessToken = await accessTokenOf(page);
         const trades = '/api/portfolios/9/trades';
@@ -184,5 +184,24 @@ test.describe('Saving at the same time', () => {
             await page.request.get(trades, { headers: { Authorization: `Bearer ${accessToken}` } })
         ).json();
         expect(listed).toMatchObject({ total: 2 });
+    });
+
+    test('two buys sent together that both fit are both saved, the second after the first', async ({
+        authedPage: page,
+    }) => {
+        const asset = await seedAsset();
+
+        const accessToken = await accessTokenOf(page);
+        const headers = { Authorization: `Bearer ${accessToken}` };
+        const trades = '/api/portfolios/8/trades';
+        const save = (data: Record<string, unknown>) => page.request.post(trades, { headers, data });
+
+        expect((await save({ action: 'deposit', total: 1000, tradeDate: '2026-01-02' })).status()).toBe(201);
+        const buy = { action: 'buy', symbol: asset.symbol, shares: 1, price: 100, total: 100, tradeDate: '2026-01-05' };
+        const answers = await Promise.all([save(buy), save(buy)]);
+
+        expect(answers.map((answer) => answer.status())).toEqual([201, 201]);
+        const listed: unknown = await (await page.request.get(trades, { headers })).json();
+        expect(listed).toMatchObject({ total: 3 });
     });
 });

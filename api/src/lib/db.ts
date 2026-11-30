@@ -28,6 +28,8 @@ export async function connectDb(): Promise<Db> {
  * collides with another transaction on the same document the driver runs it
  * again, so `work` may run more than once. Each operation inside passes
  * `session`, one at a time: the driver runs nothing in parallel in a transaction.
+ * No `timeoutMS`: with one, MongoDB 9.0 refuses the driver's getMore on any
+ * read longer than a batch, so a portfolio of 102 trades could not be written.
  */
 export async function inTransaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
     const session = getDb().client.startSession();

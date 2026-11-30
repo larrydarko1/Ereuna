@@ -1066,6 +1066,7 @@
         "BENCHMARK_LIMIT_REACHED": "比較できるベンチマークは最大 {max} 件までです。",
         "TRADE_LIMIT_REACHED": "1 つのポートフォリオに登録できる取引は最大 {max} 件です。",
         "POSITION_LIMIT_REACHED": "1 つのポートフォリオが保有できる建玉は最大 {max} 件です。",
+        "PORTFOLIO_BUSY": "このポートフォリオへの別の変更をまだ保存しています。少し待ってからもう一度お試しください。",
         "NOTE_NOT_FOUND": "そのノートはもう存在しません。",
         "NOTE_LIMIT_REACHED": "{symbol} に保存できるノートは最大 {max} 件です。",
         "ASSET_NOT_FOUND": "その銘柄のデータはありません。"
