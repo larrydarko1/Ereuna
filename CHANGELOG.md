@@ -21,6 +21,8 @@ here marks a point in development, and its date is the day the number was set.
    env of the API, the worker and the ingestor. Each one refuses to start without it.
 2. Run MongoDB as a single-node replica set (README, "MongoDB setup"). The API, the
    worker and the ingestor refuse to start on a standalone server.
+3. Take a new backup with `npm run backup`. The restore refuses one taken before this
+   release, which has no oplog to replay.
 
 ### Added
 
@@ -51,6 +53,7 @@ here marks a point in development, and its date is the day the number was set.
 - An intraday chart opened during the session no longer misses the bar that closed in the last minute. The newest page of bars was cached for 60 seconds, so the chart could show a gap before the live candle until the page was reloaded after the cache expired.
 - A quiet symbol's last trade reaches the chart and the watchlist within about a second. A trade less than half a second after the previous one used to wait until the bar closed, so both could show an older price for up to a minute.
 - A chart whose live connection dropped fills in the bars that closed while it was away once it reconnects. They used to stay missing until the page was reloaded.
+- A restored backup is one moment: every collection but the candles is brought to the moment the dump finished, by replaying the writes the server took while it ran. Each collection used to come back as it was when it was copied, so two collections written during the backup could disagree.
 - Deleting a watchlist that fails keeps the dialog open with the reason, instead of closing as if it had worked. A row that cannot be moved or removed says so in a notice, and a refused name shows only in its dialog, not again on the panel behind it.
 
 ### Removed

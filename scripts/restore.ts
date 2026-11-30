@@ -5,6 +5,10 @@
  * is counted against it before anything is dropped, and the restored database
  * after, so a dump that cannot be read back never replaces anything and a
  * restore that lost documents never exits 0.
+ * The writes the server took while the dump ran are replayed after that count,
+ * which is why it is taken there: the dump's files are what the manifest
+ * counted, and the replay then moves every collection but the candles to the
+ * one moment the dump finished at.
  * The target may differ from the database the backup was taken of — that is
  * how a restore drill lands on a scratch database rather than the real one.
  * Every collection the backup holds is DROPPED and replaced, so the script asks
@@ -18,6 +22,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 
@@ -27,6 +32,7 @@ import { CACHE_PATTERNS, clearKeys } from './lib/clear-keys.ts';
 import { type Counts, collectionCounts } from './lib/collection-counts.ts';
 import { dumpCounts } from './lib/dump-counts.ts';
 import { ROOT, dbConfig, optionalEnv } from './lib/env.ts';
+import { replayableOplog } from './lib/oplog.ts';
 
 type Manifest = Counts & { database: string; completedAt: string };
 
@@ -44,13 +50,14 @@ async function main(): Promise<void> {
 
     // ── Backup ────────────────────────────────────────────────────────────────
     // Before the prompt, so nothing is dropped on the strength of a damaged dump
-    console.log('[1/3] Checking the dump against its manifest...');
+    console.log('[1/4] Checking the dump against its manifest...');
     verify(compare(manifest, await dumpCounts(path.join(backupDir, 'mongo', manifest.database)), 'the dump holds'));
-    console.log('      Every collection is intact.\n');
+    const oplog = replayableOplog(path.join(backupDir, 'mongo'), manifest.database, cfg.mongoDb);
+    console.log(`      Every collection is intact, and ${oplog.writes} write(s) made during the dump will be replayed.\n`);
     await confirm(cfg.mongoDb);
 
     // ── MongoDB ───────────────────────────────────────────────────────────────
-    console.log('\n[2/3] Restoring MongoDB...');
+    console.log('\n[2/4] Restoring MongoDB...');
     execFileSync(
         'mongorestore',
         [
@@ -70,8 +77,19 @@ async function main(): Promise<void> {
     const mismatches = compare(manifest, await collectionCounts(cfg.mongoUri, cfg.mongoDb), 'restored');
     console.log('      Done.\n');
 
+    // ── Oplog ─────────────────────────────────────────────────────────────────
+    console.log(`[3/4] Replaying the ${oplog.writes} write(s) made during the dump...`);
+    const replayDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ereuna-oplog-'));
+    try {
+        fs.writeFileSync(path.join(replayDir, 'oplog.bson'), oplog.bytes);
+        execFileSync('mongorestore', [`--uri=${cfg.mongoUri}`, '--oplogReplay', `--dir=${replayDir}`], { stdio: 'inherit' });
+    } finally {
+        fs.rmSync(replayDir, { recursive: true, force: true });
+    }
+    console.log('      Done.\n');
+
     // ── Caches ────────────────────────────────────────────────────────────────
-    console.log('[3/3] Clearing the API caches...');
+    console.log('[4/4] Clearing the API caches...');
     const redis = new Redis({
         host: optionalEnv('REDIS_HOST', 'localhost'),
         port: Number(optionalEnv('REDIS_PORT', '6379')),
@@ -87,7 +105,7 @@ async function main(): Promise<void> {
     }
 
     verify(mismatches);
-    console.log('Restore complete — every collection matches the manifest.');
+    console.log("Restore complete — every collection matches the manifest, and the dump's writes were replayed.");
     console.log('Run the migrations the backup predates with: npm run db:migrate');
 }
 

@@ -30,6 +30,6 @@ export default defineConfig({
                 lines: 80,
             },
         },
-        projects: ['packages/shared', 'api', 'worker', 'db', 'frontend', 'ingestor'],
+        projects: ['packages/shared', 'api', 'worker', 'db', 'frontend', 'ingestor', 'scripts'],
     },
 });

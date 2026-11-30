@@ -247,6 +247,8 @@ Database:
 ```bash
 npm run db:migrate         # forward-only migrations
 npm run db:migrate:status
+npm run backup             # the whole server, and the writes it takes meanwhile → backups/<timestamp>
+npm run restore -- backups/<timestamp>
 ```
 
 ### MongoDB setup (one-time)
@@ -275,6 +277,13 @@ mongosh --quiet --eval 'db.hello().setName'
 The connection strings don't change, and the set is stored with the data, so this is
 never run again. A production server is started with `--replSet rs0` and initiated the
 same way, once.
+
+`npm run backup` dumps the **whole server**, because `--oplog` refuses `--db`, and the
+restore takes only Ereuna's database out of it. Here that includes `EreunaSim`, about
+as big as the real database. Drop it first if the time or the disk matters;
+`npm run sim:reset` makes it again. The candles are the one exception to the single
+moment: they come back as the dump read them, so stop the worker first if the bars it
+writes during the run matter.
 
 ### Environment
 
