@@ -3,7 +3,7 @@
  * Snapshot the database into `backups/<timestamp>/`.
  * What is backed up:
  *  mongo/        - a gzipped `mongodump` of the whole server, the seven candle
- *                  collections included, and in `oplog.bson.gz` every write the
+ *                  collections included, and in `oplog.bson` every write the
  *                  server took while the dump ran. The collections are copied
  *                  one at a time, so on their own they describe several moments;
  *                  the restore replays those writes to bring them all to the one
