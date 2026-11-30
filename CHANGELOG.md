@@ -19,6 +19,8 @@ here marks a point in development, and its date is the day the number was set.
 
 1. Set `METRICS_TOKEN` to a random value of at least 32 characters in the production
    env of the API, the worker and the ingestor. Each one refuses to start without it.
+2. Run MongoDB as a single-node replica set (README, "MongoDB setup"). The API, the
+   worker and the ingestor refuse to start on a standalone server.
 
 ### Added
 
@@ -27,6 +29,7 @@ here marks a point in development, and its date is the day the number was set.
 
 ### Changed
 
+- MongoDB must run as a replica set, a single-node one being enough: the API, the worker and the ingestor refuse to start on a standalone server, which keeps no oplog for the backup to use.
 - Supported browsers are now Safari and iOS 26, Chrome and Edge 136, Firefox 134 and newer, the first of each that runs all of ES2025. They were Safari and iOS 14 and up.
 
 ### Fixed

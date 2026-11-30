@@ -4,11 +4,18 @@ vi.mock('@/lib/logger.js', () => ({
     logger: { info: (): void => {}, warn: (): void => {}, error: (): void => {}, debug: (): void => {} },
 }));
 
-const state: { connectError: Error | null; connected: number; closed: number; lastUri: string | null } = {
+const state: {
+    connectError: Error | null;
+    connected: number;
+    closed: number;
+    lastUri: string | null;
+    setName: string | undefined;
+} = {
     connectError: null,
     connected: 0,
     closed: 0,
     lastUri: null,
+    setName: 'rs0',
 };
 const { config } = await import('@/lib/config.js');
 
@@ -27,8 +34,11 @@ vi.mock('mongodb', () => ({
             state.connected += 1;
             return state.connectError === null ? Promise.resolve() : Promise.reject(state.connectError);
         }
-        db(name: string): { name: string } {
-            return { name };
+        db(name: string): { name: string; command: () => Promise<{ setName?: string }> } {
+            return {
+                name,
+                command: () => Promise.resolve(state.setName === undefined ? {} : { setName: state.setName }),
+            };
         }
         close(): Promise<void> {
             state.closed += 1;
@@ -42,6 +52,7 @@ beforeEach(async () => {
     state.connected = 0;
     state.closed = 0;
     state.lastUri = null;
+    state.setName = 'rs0';
     vi.resetModules();
     db = await import('@/lib/db.js');
 });
@@ -59,7 +70,7 @@ describe('getDb', () => {
 
 describe('connectDb', () => {
     it('opens the configured uri and selects the configured database', async () => {
-        await expect(db.connectDb()).resolves.toEqual({ name: config.mongo.db });
+        await expect(db.connectDb()).resolves.toMatchObject({ name: config.mongo.db });
         expect(state.lastUri).toBe(config.mongo.uri);
     });
 
@@ -67,6 +78,20 @@ describe('connectDb', () => {
         state.connectError = new Error('server selection timed out');
         await expect(db.connectDb()).rejects.toThrow('server selection timed out');
         expect(() => db.getDb()).toThrow('DB not initialised');
+    });
+});
+
+describe('connectDb on a standalone server', () => {
+    it('refuses it: the backup needs the oplog only a replica set keeps', async () => {
+        state.setName = undefined;
+        await expect(db.connectDb()).rejects.toThrow('MongoDB is running as a standalone server');
+        expect(() => db.getDb()).toThrow('DB not initialised');
+    });
+
+    it('closes the client it opened before refusing', async () => {
+        state.setName = undefined;
+        await expect(db.connectDb()).rejects.toThrow('standalone');
+        expect(state.closed).toBe(1);
     });
 });
 

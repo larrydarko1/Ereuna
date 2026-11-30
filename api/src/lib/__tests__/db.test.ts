@@ -33,8 +33,8 @@ vi.mock('mongodb', async (importOriginal) => ({
         connect(): Promise<void> {
             return state.connectError === null ? Promise.resolve() : Promise.reject(state.connectError);
         }
-        db(): DbStub {
-            return state.db;
+        db(name: string): DbStub | { command: () => Promise<{ setName: string }> } {
+            return name === 'admin' ? { command: () => Promise.resolve({ setName: 'rs0' }) } : state.db;
         }
         close(): Promise<void> {
             state.closed += 1;

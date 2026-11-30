@@ -249,6 +249,33 @@ npm run db:migrate         # forward-only migrations
 npm run db:migrate:status
 ```
 
+### MongoDB setup (one-time)
+
+MongoDB runs as a **single-node replica set**, locally as in production. It is still one
+server holding one copy of the data, but a replica set keeps an oplog, the list of every
+write it takes, and `npm run backup` needs it to make the backup one moment rather than
+each collection at a slightly different one. The API, the worker and the ingestor refuse
+to start on a standalone server.
+
+```bash
+# 1. Add the set's name to the Homebrew config
+cat >> /opt/homebrew/etc/mongod.conf << EOF
+replication:
+  replSetName: rs0
+EOF
+
+# 2. Restart, then initiate the set once
+brew services restart mongodb-community
+mongosh --eval 'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "localhost:27017" }] })'
+
+# 3. Check: prints rs0
+mongosh --quiet --eval 'db.hello().setName'
+```
+
+The connection strings don't change, and the set is stored with the data, so this is
+never run again. A production server is started with `--replSet rs0` and initiated the
+same way, once.
+
 ### Environment
 
 Most infra values have working local defaults, so a fresh clone starts with very little.
