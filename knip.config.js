@@ -8,6 +8,8 @@ export default knip({
                 'e2e/support/global-setup.ts',
                 'e2e/support/global-teardown.ts',
                 'e2e/fuzz/run.ts',
+                // Read by the root Vitest config's `projects`; scripts/ is not a workspace, so knip's Vitest plugin never finds it
+                'scripts/vitest.config.ts',
             ],
             project: ['scripts/**/*.ts!', 'e2e/**/*.ts', '*.{ts,mts,js}'],
         },

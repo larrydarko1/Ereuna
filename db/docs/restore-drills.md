@@ -26,9 +26,11 @@ runs one.
    candle collection, counted in the dump's own files.
 2. Point `db/.env`'s `MONGO_DB` at a scratch database — `EreunaDrill`, say.
    The restore maps the backup's database onto whichever one `db/.env` names.
-3. Restore: `npm run restore -- backups/<timestamp>`. It counts the dump against
-   the manifest before it asks you to type the target's name, and fails unless the
-   restored database matches the manifest too.
+3. Restore: `npm run restore -- backups/<timestamp>`. It counts the dump and reads
+   its oplog before it asks you to type the target's name, and fails unless the
+   restored database matches the manifest too. Then it replays the writes the server
+   took during the dump, so every collection but the candles is at the one moment
+   the dump finished.
 4. Point the API's `.env` at the same scratch database and boot it.
    `ensureIndexes()` reapplies the manifest — check the log line reports the
    expected count.

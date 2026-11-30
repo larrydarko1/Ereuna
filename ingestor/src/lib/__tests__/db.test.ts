@@ -25,8 +25,8 @@ vi.mock('mongodb', () => ({
         connect(): Promise<void> {
             return state.connectError === null ? Promise.resolve() : Promise.reject(state.connectError);
         }
-        db(name: string): { name: string } {
-            return { name };
+        db(name: string): { name: string; command: () => Promise<{ setName: string }> } {
+            return { name, command: () => Promise.resolve({ setName: 'rs0' }) };
         }
         close(): Promise<void> {
             state.closed += 1;
@@ -56,7 +56,7 @@ describe('getDb', () => {
 
 describe('connectDb', () => {
     it('opens the configured uri and selects the configured database', async () => {
-        await expect(db.connectDb()).resolves.toEqual({ name: config.mongo.db });
+        await expect(db.connectDb()).resolves.toMatchObject({ name: config.mongo.db });
         expect(state.lastUri).toBe(config.mongo.uri);
     });
 

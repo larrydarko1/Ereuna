@@ -46,6 +46,7 @@ export function mongoConnection(
         connect: async (): Promise<Db> => {
             client = new driver(settings.uri, { serverSelectionTimeoutMS: SERVER_SELECTION_TIMEOUT_MS });
             await client.connect();
+            await refuseStandalone(client);
             db = client.db(settings.db);
             logger.info({ db: settings.db }, 'MongoDB connected');
             return db;
@@ -87,4 +88,20 @@ export function redisConnection(
             if (current !== null) await current.quit();
         },
     };
+}
+
+/**
+ * A backup is one moment only through the oplog, which a standalone server does
+ * not keep. Refused at boot, so a server set up wrong shows on the first start
+ * rather than on the first restore.
+ */
+async function refuseStandalone(client: MongoClient): Promise<void> {
+    const hello = await client.db('admin').command({ hello: 1 });
+    if (typeof hello['setName'] === 'string') return;
+
+    await client.close();
+    throw new Error(
+        'MongoDB is running as a standalone server. Ereuna needs a replica set, a single-node one ' +
+            'locally: README.md, "MongoDB setup".',
+    );
 }
