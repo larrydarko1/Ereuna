@@ -62,22 +62,6 @@ export function mongoConnection(
 }
 
 /**
- * A backup is one moment only through the oplog, which a standalone server does
- * not keep. Refused at boot, so a server set up wrong shows on the first start
- * rather than on the first restore.
- */
-async function refuseStandalone(client: MongoClient): Promise<void> {
-    const hello = await client.db('admin').command({ hello: 1 });
-    if (typeof hello['setName'] === 'string') return;
-
-    await client.close();
-    throw new Error(
-        'MongoDB is running as a standalone server. Ereuna needs a replica set, a single-node one ' +
-            'locally: README.md, "MongoDB setup".',
-    );
-}
-
-/**
  * Opened on first use. The error listener is attached here, once, because an
  * ioredis client with no 'error' listener throws an unhandled exception and
  * takes the process down; with one, ioredis logs and reconnects on its own.
@@ -104,4 +88,20 @@ export function redisConnection(
             if (current !== null) await current.quit();
         },
     };
+}
+
+/**
+ * A backup is one moment only through the oplog, which a standalone server does
+ * not keep. Refused at boot, so a server set up wrong shows on the first start
+ * rather than on the first restore.
+ */
+async function refuseStandalone(client: MongoClient): Promise<void> {
+    const hello = await client.db('admin').command({ hello: 1 });
+    if (typeof hello['setName'] === 'string') return;
+
+    await client.close();
+    throw new Error(
+        'MongoDB is running as a standalone server. Ereuna needs a replica set, a single-node one ' +
+            'locally: README.md, "MongoDB setup".',
+    );
 }
