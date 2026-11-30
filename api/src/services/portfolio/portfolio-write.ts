@@ -14,7 +14,7 @@ import { AppError } from '@/lib/app-error.js';
 import { getDb, inTransaction } from '@/lib/db.js';
 import { DEFAULT_LEVERAGE } from '@/utils/portfolio-replay.js';
 
-export type PortfolioWrite = { session: ClientSession; portfolio: WithId<PortfolioDoc> };
+type PortfolioWrite = { session: ClientSession; portfolio: WithId<PortfolioDoc> };
 
 // How long a write waits for another one on the same portfolio before it gives up
 const BUSY_AFTER_MS = 5_000;
