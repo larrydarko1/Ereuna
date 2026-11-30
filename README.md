@@ -259,28 +259,43 @@ write it takes, and `npm run backup` needs it to make the backup one moment rath
 each collection at a slightly different one. The API, the worker and the ingestor refuse
 to start on a standalone server.
 
-```bash
-# 1. Add the set's name to the Homebrew config
-cat >> /opt/homebrew/etc/mongod.conf << EOF
-replication:
-  replSetName: rs0
-EOF
+1. Add these two lines to the end of your `mongod` config file:
 
-# 2. Restart, then initiate the set once
-brew services restart mongodb-community
-mongosh --eval 'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "localhost:27017" }] })'
+    ```yaml
+    replication:
+        replSetName: rs0
+    ```
 
-# 3. Check: prints rs0
-mongosh --quiet --eval 'db.hello().setName'
-```
+    Where the file is depends on how MongoDB was installed:
+
+    | Installed with           | Config file                                                | Restart                                           |
+    | ------------------------ | ---------------------------------------------------------- | ------------------------------------------------- |
+    | Homebrew, Apple silicon  | `/opt/homebrew/etc/mongod.conf`                            | `brew services restart mongodb-community`         |
+    | Homebrew, Intel          | `/usr/local/etc/mongod.conf`                               | `brew services restart mongodb-community`         |
+    | Linux package (apt, dnf) | `/etc/mongod.conf`                                         | `sudo systemctl restart mongod`                   |
+    | Windows installer        | `C:\Program Files\MongoDB\Server\<version>\bin\mongod.cfg` | `Restart-Service MongoDB`, in an admin PowerShell |
+
+2. Restart MongoDB with the command in the same row, then initiate the set once:
+
+    ```bash
+    mongosh --eval 'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "localhost:27017" }] })'
+    ```
+
+3. Check it. This prints `rs0`:
+
+    ```bash
+    mongosh --quiet --eval 'db.hello().setName'
+    ```
 
 The connection strings don't change, and the set is stored with the data, so this is
-never run again. A production server is started with `--replSet rs0` and initiated the
-same way, once.
+never run again. A server started by hand rather than from a config file takes
+`--replSet rs0` instead, which is how production starts it, initiated the same way, once.
 
 `npm run backup` dumps the **whole server**, because `--oplog` refuses `--db`, and the
-restore takes only Ereuna's database out of it. Here that includes `EreunaSim`, about
-as big as the real database. Drop it first if the time or the disk matters;
+restore takes only Ereuna's database out of it. A production server holds only that
+database, beside MongoDB's own small `admin`, `config` and `local`. A development one
+also holds `EreunaSim`, about as big as the real database, and `mongodump` has no way to
+leave one database out. Drop it first if the time or the disk matters;
 `npm run sim:reset` makes it again. The candles are the one exception to the single
 moment: they come back as the dump read them, so stop the worker first if the bars it
 writes during the run matter.
