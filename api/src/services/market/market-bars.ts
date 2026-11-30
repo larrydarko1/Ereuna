@@ -1,6 +1,6 @@
 /** market-bars — OHLCV series reads, one collection per timeframe. */
 import type { ChartSeries, ChartTimeframe, OhlcvDoc } from '@ereuna/shared';
-import { chartSeriesSchema, OHLCV_COLLECTIONS, isIntraday } from '@ereuna/shared';
+import { chartSeriesSchema, OHLCV_COLLECTIONS, isIntraday, isMarketHours } from '@ereuna/shared';
 
 import { marketKey, withCache } from '@/lib/cache.js';
 import { getDb } from '@/lib/db.js';
@@ -19,6 +19,10 @@ const PAGE_SIZE: Record<ChartTimeframe, number> = {
     intraday1hr: 2000,
 };
 
+// The worker writes the session's last bar a second or so after the bell, and a
+// page cached in that second would miss it for the closed-market TTL
+const CLOSE_GRACE_MS = 60_000;
+
 /**
  * One page of bars, oldest first.
  * `before` is a cursor, not a filter: the query takes the newest bars strictly
@@ -32,28 +36,39 @@ export async function barSeries(
 ): Promise<BarSeries> {
     const { before } = options;
 
+    const fetchPage = async (): Promise<BarSeries> => {
+        const filter = {
+            tickerID: symbol,
+            ...(before !== undefined ? { timestamp: { $lt: before } } : {}),
+        };
+
+        // The collection name comes from a compile-time map keyed by a
+        // validated enum — request input never reaches `db.collection()`.
+        const docs = await getDb()
+            .collection<OhlcvDoc>(OHLCV_COLLECTIONS[timeframe])
+            .find(filter)
+            .sort({ timestamp: -1 })
+            .limit(PAGE_SIZE[timeframe])
+            .toArray();
+
+        return render(docs.reverse(), timeframe);
+    };
+
+    // The newest intraday page gains a bar every bucket while the session runs.
+    // Cached, it missed the bar that closed since, and the live feed only
+    // carries the open one, so the chart drew a gap until the entry expired.
+    if (before === undefined && isIntraday(timeframe) && isSessionLive(new Date())) return fetchPage();
+
     return withCache(
         marketKey('bars', symbol, timeframe, before?.toISOString() ?? 'latest'),
         barSeriesSchema,
-        async () => {
-            const filter = {
-                tickerID: symbol,
-                ...(before !== undefined ? { timestamp: { $lt: before } } : {}),
-            };
-
-            // The collection name comes from a compile-time map keyed by a
-            // validated enum — request input never reaches `db.collection()`.
-            const docs = await getDb()
-                .collection<OhlcvDoc>(OHLCV_COLLECTIONS[timeframe])
-                .find(filter)
-                .sort({ timestamp: -1 })
-                .limit(PAGE_SIZE[timeframe])
-                .toArray();
-
-            return render(docs.reverse(), timeframe);
-        },
+        fetchPage,
         { dataType: 'price' },
     );
+}
+
+function isSessionLive(now: Date): boolean {
+    return isMarketHours(now) || isMarketHours(new Date(now.getTime() - CLOSE_GRACE_MS));
 }
 
 /** Bars as the chart reads them; this, not the documents, is what the cache holds. */

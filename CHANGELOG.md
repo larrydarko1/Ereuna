@@ -23,6 +23,7 @@ here marks a point in development, and its date is the day the number was set.
 ### Added
 
 - The API serves `/metrics` for Prometheus: the rate, errors and latency of every route, beside the process metrics the worker and the ingestor already report.
+- A crash in the browser (a component that threw, an error outside Vue, a promise nobody awaited) is now sent to the API and logged beside the server's errors, and counted in `client_errors_total` by where it was caught. The note carries the page's path, never its query string or anything the user typed, and goes to no third party.
 
 ### Changed
 
@@ -43,6 +44,10 @@ here marks a point in development, and its date is the day the number was set.
 - The screener's columns and reset dialogs stay open with the reason when the save fails, and a refused filter says so on its own card. Each failure used to appear in a line of text somewhere on the page.
 - A portfolio dialog's failure shows in that dialog only. It used to show again on the page behind, stay there after Cancel, and reappear in the next dialog opened.
 - The portfolio says so when its trades or the monthly breakdown cannot be loaded. The trade list used to stay empty and the breakdown button did nothing.
+- A chart opened while the market is open shows the candle still being built straight away. It used to appear only with the next trade, so a quiet symbol could show a gap for most of a minute, and changing the moving averages hid it again.
+- An intraday chart opened during the session no longer misses the bar that closed in the last minute. The newest page of bars was cached for 60 seconds, so the chart could show a gap before the live candle until the page was reloaded after the cache expired.
+- A quiet symbol's last trade reaches the chart and the watchlist within about a second. A trade less than half a second after the previous one used to wait until the bar closed, so both could show an older price for up to a minute.
+- A chart whose live connection dropped fills in the bars that closed while it was away once it reconnects. They used to stay missing until the page was reloaded.
 - Deleting a watchlist that fails keeps the dialog open with the reason, instead of closing as if it had worked. A row that cannot be moved or removed says so in a notice, and a refused name shows only in its dialog, not again on the panel behind it.
 
 ### Removed

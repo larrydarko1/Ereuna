@@ -607,12 +607,10 @@ watch(() => settings.value.style, buildMainSeries);
 watch(shapedBars, applyBars);
 watch(replay.visibleVolume, applyVolume);
 watch([(): readonly OverlaySeries[] => series.overlays.value, replay.visibleOverlays], syncOverlays);
-watch(
-    () => live.candle.value,
-    (candle) => {
-        if (candle !== null) series.applyLive(candle);
-    },
-);
+watch(live.candle, (candle) => {
+    if (candle !== null) series.applyLive(candle);
+});
+watch(live.resumed, () => void series.catchUp());
 watch(tool, applyTool);
 
 // A different chart is a different set of annotations. What is on screen

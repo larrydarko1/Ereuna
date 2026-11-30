@@ -1,10 +1,17 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import autoprefixer from 'autoprefixer';
+import { readFileSync } from 'fs';
 import path from 'path';
+
+const { version } = JSON.parse(readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8')) as {
+    version: string;
+};
 
 export default defineConfig({
     plugins: [vue()],
+    // Crash notes name the release they came from (lib/report-crash.ts)
+    define: { APP_RELEASE: JSON.stringify(version) },
     // @ereuna/shared is consumed as TypeScript source and its tsconfig targets
     // Node, not the browser. The browser target is this app's to decide, not the
     // shared package's, so state it here — and state it to match the

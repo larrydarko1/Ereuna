@@ -46,6 +46,7 @@ export function loadPreferences(force = false): Promise<Preferences> {
         });
         inflight = request;
         void request
+            // eslint-disable-next-line larry/catch-reports -- every caller gets `inflight` itself and sees the rejection there; this chain only frees the slot
             .catch(() => undefined)
             .finally(() => {
                 // Only clear the slot this request owns: a forced reload may

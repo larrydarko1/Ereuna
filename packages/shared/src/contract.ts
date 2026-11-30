@@ -25,6 +25,7 @@
 import { z } from 'zod';
 
 import { drawingsBody, eventsQuery, searchQuery, seriesQuery, timeframeQuery } from '#requests/chart.js';
+import { clientErrorBody } from '#requests/client-error.js';
 import type { QueryParams } from '#requests/fields.js';
 import {
     changePasswordBody,
@@ -258,4 +259,7 @@ export const API_ROUTES = {
 
     // An SVG off disk, for an <img src>, which cannot send a token.
     'GET /api/logos/:exchange/:file': { params: logoParams, response: 'raw' },
+
+    // A crash note from the browser, sent by navigator.sendBeacon, which reads no answer.
+    'POST /api/client-errors': { body: clientErrorBody, response: null },
 } as const satisfies Record<`${Method} /api/${string}`, Endpoint>;

@@ -24,6 +24,10 @@ vi.mock('@/i18n', () => ({
     initLocale: () => calls.push('initLocale'),
 }));
 
+vi.mock('@/lib/report-crash', () => ({
+    installCrashReports: () => calls.push('installCrashReports'),
+}));
+
 const mount = vi.fn(() => calls.push('mount'));
 vi.mock('vue', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue')>()),
@@ -53,6 +57,12 @@ describe('main', () => {
 
         expect(calls.indexOf('initTheme')).toBeLessThan(calls.indexOf('mount'));
         expect(calls.indexOf('initLocale')).toBeLessThan(calls.indexOf('mount'));
+    });
+
+    it('installs crash reports before anything else boots, so a crash in boot is sent too', async () => {
+        await boot();
+
+        expect(calls[0]).toBe('installCrashReports');
     });
 
     it('restores the session before mounting, so the first guard knows the answer', async () => {

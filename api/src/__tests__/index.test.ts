@@ -22,7 +22,13 @@ vi.mock('dotenv/config', () => ({}));
 // themselves are covered in `lib/__tests__/rate-limiters.test.ts`.
 vi.mock('@/lib/rate-limiters.js', () => {
     const pass = (_req: unknown, _res: unknown, next: () => void): void => next();
-    return { strictLimiter: pass, standardLimiter: pass, relaxedLimiter: pass, assetLimiter: pass };
+    return {
+        strictLimiter: pass,
+        standardLimiter: pass,
+        relaxedLimiter: pass,
+        assetLimiter: pass,
+        reportLimiter: pass,
+    };
 });
 
 const state: {
@@ -260,6 +266,17 @@ describe('the route table', () => {
 
         expect(response.status).toBe(404);
         await expect(response.json()).resolves.toEqual({ error: 'NOT_FOUND' });
+    });
+
+    it('takes a crash note without a token — a page can crash before anyone signs in', async () => {
+        const url = await listen(await boot());
+        const response = await fetch(`${url}/api/client-errors`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ message: 'x is undefined', where: 'window', path: '/' }),
+        });
+
+        expect(response.status).toBe(204);
     });
 
     it('answers an unknown path with a 404 rather than a stack trace', async () => {

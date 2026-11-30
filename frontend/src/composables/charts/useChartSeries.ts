@@ -38,6 +38,7 @@ export type UseChartSeriesReturn = {
     exhausted: Readonly<Ref<boolean>>; // True once a page comes back empty: there is nothing older to ask for.
     loadOlder: () => Promise<void>;
     reload: () => Promise<void>;
+    catchUp: () => Promise<void>; // Re-read the newest page over the bars held, without blanking the chart
     applyLive: (candle: LiveBar) => void; // Fold the in-progress candle into the series
 };
 
@@ -75,6 +76,11 @@ export function useChartSeries(key: () => ChartSeriesKey): UseChartSeriesReturn 
     let cursor: string | null = null;
     let paging = false;
 
+    // The feed sends the open candle once, on subscribe, and usually before the
+    // history has answered; a reload for new overlays gets no resend at all.
+    // Kept here, it is folded in after every load instead of waiting for a trade.
+    let latestLive: { pair: string; candle: LiveBar } | null = null;
+
     // Bumped on every request and on every reset. A response whose sequence is
     // no longer current belongs to a symbol the user has already left.
     let sequence = 0;
@@ -87,6 +93,7 @@ export function useChartSeries(key: () => ChartSeriesKey): UseChartSeriesReturn 
         const ticket = (sequence += 1);
 
         reset();
+        if (latestLive?.pair !== pairOf(symbol, timeframe)) latestLive = null;
         if (symbol === '') return;
 
         pending.value = true;
@@ -100,6 +107,7 @@ export function useChartSeries(key: () => ChartSeriesKey): UseChartSeriesReturn 
             cursor = data.candles[0]?.time ?? null;
             exhausted.value = data.candles.length === 0;
             error.value = null;
+            if (latestLive !== null) applyLive(latestLive.candle);
         } catch (cause) {
             if (ticket !== sequence) return;
             error.value = apiErrorMessage(cause, i18n.global.t('errors.INTERNAL'));
@@ -152,6 +160,44 @@ export function useChartSeries(key: () => ChartSeriesKey): UseChartSeriesReturn 
         }
     }
 
+    /**
+     * Merge the newest page over the bars held, after the live feed was down.
+     * Bars that closed while it was away were never sent, and a reload would
+     * blank the chart and lose the pages scrolled back to, so the page replaces
+     * only the stretch it covers and everything older stays.
+     */
+    async function catchUp(): Promise<void> {
+        const { symbol, timeframe } = key();
+        if (symbol === '' || bars.value.length === 0) return;
+
+        const ticket = sequence;
+        try {
+            const { data } = await getSeries(symbol, { timeframe });
+            if (ticket !== sequence) return;
+
+            const first = data.candles[0];
+            if (first === undefined) return;
+            const from = timeValue(toTime(first.time, timeframe));
+            const before = (point: { time: Time }): boolean => timeValue(point.time) < from;
+
+            bars.value = [...bars.value.filter(before), ...data.candles.map((candle) => toBar(candle, timeframe))];
+            volume.value = [
+                ...volume.value.filter(before),
+                ...data.volume.map((point) => ({ time: toTime(point.time, timeframe), value: point.value })),
+            ];
+            overlays.value = data.overlays.map((overlay) => {
+                const fresh = toOverlay(overlay, timeframe);
+                const held = overlays.value.find(
+                    (series) => series.type === fresh.type && series.period === fresh.period,
+                );
+                return { ...fresh, points: [...(held?.points.filter(before) ?? []), ...fresh.points] };
+            });
+            if (latestLive !== null) applyLive(latestLive.candle);
+        } catch {
+            // Left quiet: the bars drawn stay, and the feed carries on from the next candle
+        }
+    }
+
     function reset(): void {
         bars.value = [];
         volume.value = [];
@@ -163,7 +209,10 @@ export function useChartSeries(key: () => ChartSeriesKey): UseChartSeriesReturn 
 
     function applyLive(candle: LiveBar): void {
         const { symbol, timeframe } = key();
-        if (symbol === '' || bars.value.length === 0) return;
+        if (symbol === '') return;
+
+        latestLive = { pair: pairOf(symbol, timeframe), candle };
+        if (bars.value.length === 0) return;
 
         const time = toTime(candle.time, timeframe);
         const last = bars.value[bars.value.length - 1];
@@ -214,6 +263,7 @@ export function useChartSeries(key: () => ChartSeriesKey): UseChartSeriesReturn 
         exhausted: readonly(exhausted),
         loadOlder,
         reload: load,
+        catchUp,
         applyLive,
     };
 }
@@ -234,6 +284,10 @@ function toOverlay(overlay: ChartOverlay, timeframe: ChartTimeframe): OverlaySer
         period: overlay.period,
         points: overlay.points.map((point) => ({ time: toTime(point.time, timeframe), value: point.value })),
     };
+}
+
+function pairOf(symbol: string, timeframe: ChartTimeframe): string {
+    return `${symbol}|${timeframe}`;
 }
 
 /** Merge an older page's overlay points in front of the ones already plotted. */

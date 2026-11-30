@@ -5,6 +5,8 @@ import { sharedTest } from '../vitest.shared.mts';
 
 export default defineConfig({
     plugins: [vue()],
+    // vite.config.ts defines the real one from package.json; this config does not inherit it
+    define: { APP_RELEASE: JSON.stringify('test') },
     test: {
         ...sharedTest,
         name: 'frontend',

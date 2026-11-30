@@ -12,6 +12,8 @@ import { openCoverageLog, uncheckedRoutes } from '@ereuna/shared/contract-covera
 /** Routes the frontend never calls through `call()`, and who does. */
 const NOT_CALLED_BY_THE_UI: Partial<Record<ApiRoute, string>> = {
     'GET /api/logos/:exchange/:file': 'the browser loads it from an <img src>; the API route tests check it',
+    'POST /api/client-errors':
+        'lib/report-crash.ts sends it with navigator.sendBeacon; its tests hold the note to the schema, and the API route tests check it',
 };
 
 export function setup(project: TestProject): (() => void) | undefined {
