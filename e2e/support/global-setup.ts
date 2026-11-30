@@ -3,6 +3,8 @@ import { dirname } from 'node:path';
 
 import { MongoClient } from 'mongodb';
 
+import { INDEXES } from '@ereuna/shared/db/indexes';
+
 import { API_LOG } from './constants';
 import { createRedis, clearRateLimitBuckets } from './rate-limit';
 
@@ -20,8 +22,15 @@ export default async function globalSetup(): Promise<void> {
     const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000 });
     try {
         await client.connect();
-        await client.db(dbName).dropDatabase();
-        console.log(`[e2e] cleared test database "${dbName}"`);
+        const db = client.db(dbName);
+        await db.dropDatabase();
+        // Playwright starts the API before this runs, so the indexes it made at
+        // boot went with the database. Without them a unique index refuses
+        // nothing, and the duplicates a run leaves stop the next run's API booting
+        await Promise.all(
+            INDEXES.map(({ collection, keys, options }) => db.collection(collection).createIndex(keys, options ?? {})),
+        );
+        console.log(`[e2e] cleared test database "${dbName}" and made the API's ${INDEXES.length} indexes again`);
     } catch (err) {
         throw new Error(
             `[e2e] Could not reach MongoDB at ${uri}. Start it first (brew services start mongodb-community).`,
