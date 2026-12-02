@@ -65,6 +65,7 @@ here marks a point in development, and its date is the day the number was set.
 ### Security
 
 - In production, `/metrics` answers only with a bearer token: the API, the worker and the ingestor refuse to start without `METRICS_TOKEN`. It used to be optional, and unset left the endpoint open.
+- Anyone could exhaust the API's memory by flooding its live-feed socket with pings, before signing in (GHSA-37g9-w4hg-h9qr). The socket server now runs the fixed `ws` 8.23.1.
 
 ## [2026.11.0] - 2026-11-21
 
