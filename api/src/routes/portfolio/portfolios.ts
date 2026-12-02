@@ -63,8 +63,8 @@ router.delete(
 router.put(
     '/:number/base-value',
     ...validated({ params: portfolioParam, body: baseValueBody }, async (req, res): Promise<void> => {
-        const portfolio = await portfolioService.setBaseValue(authedUserId(req), req.params.number, req.body.baseValue);
-        send(res, baseValueSchema, { baseValue: portfolio.baseValue });
+        const baseValue = await portfolioService.setBaseValue(authedUserId(req), req.params.number, req.body.baseValue);
+        send(res, baseValueSchema, { baseValue });
     }),
 );
 

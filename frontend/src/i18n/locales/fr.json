@@ -1066,6 +1066,7 @@
         "BENCHMARK_LIMIT_REACHED": "Vous pouvez comparer à {max} indices de référence au maximum.",
         "TRADE_LIMIT_REACHED": "Un portefeuille accepte au maximum {max} transactions.",
         "POSITION_LIMIT_REACHED": "Un portefeuille accepte au maximum {max} positions ouvertes.",
+        "PORTFOLIO_BUSY": "Une autre modification de ce portefeuille est encore en cours d'enregistrement. Réessayez dans un instant.",
         "NOTE_NOT_FOUND": "Cette note n'existe plus.",
         "NOTE_LIMIT_REACHED": "Vous pouvez conserver au maximum {max} notes sur {symbol}.",
         "ASSET_NOT_FOUND": "Aucune donnée pour ce symbole."

@@ -164,6 +164,7 @@ export type PortfolioDoc = {
     benchmarks: string[];
     stats: PortfolioStatsSnapshot | null;
     valueHistory: PortfolioValuePoint[];
+    version: number; // Counts the writes. Bumped by each one, so two at once collide on this document
     createdAt: Date;
     updatedAt: Date;
 };

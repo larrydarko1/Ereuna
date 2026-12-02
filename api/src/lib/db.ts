@@ -5,7 +5,7 @@
  * server does not bind a port until this resolves, so no request can arrive
  * before the connection exists.
  */
-import { MongoClient, type Db } from 'mongodb';
+import { MongoClient, type ClientSession, type Db } from 'mongodb';
 
 import { INDEXES } from '@ereuna/shared';
 import { mongoConnection } from '@ereuna/shared/service/connections';
@@ -21,6 +21,23 @@ export async function connectDb(): Promise<Db> {
     const db = await connection.connect();
     await ensureIndexes(db);
     return db;
+}
+
+/**
+ * Run `work` as one transaction: every write in it lands, or none does. When it
+ * collides with another transaction on the same document the driver runs it
+ * again, so `work` may run more than once. Each operation inside passes
+ * `session`, one at a time: the driver runs nothing in parallel in a transaction.
+ * No `timeoutMS`: with one, MongoDB 9.0 refuses the driver's getMore on any
+ * read longer than a batch, so a portfolio of 102 trades could not be written.
+ */
+export async function inTransaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+    const session = getDb().client.startSession();
+    try {
+        return await session.withTransaction(() => work(session));
+    } finally {
+        await session.endSession();
+    }
 }
 
 /**

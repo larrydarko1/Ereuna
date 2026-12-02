@@ -1066,6 +1066,7 @@
         "BENCHMARK_LIMIT_REACHED": "En fazla {max} kıyas ölçütüyle karşılaştırabilirsiniz.",
         "TRADE_LIMIT_REACHED": "Bir portföy en fazla {max} işlem tutabilir.",
         "POSITION_LIMIT_REACHED": "Bir portföy en fazla {max} açık pozisyon tutabilir.",
+        "PORTFOLIO_BUSY": "Bu portföydeki başka bir değişiklik hâlâ kaydediliyor. Birazdan tekrar deneyin.",
         "NOTE_NOT_FOUND": "Bu not artık mevcut değil.",
         "NOTE_LIMIT_REACHED": "{symbol} için en fazla {max} not tutabilirsiniz.",
         "ASSET_NOT_FOUND": "Bu sembol için veri yok."

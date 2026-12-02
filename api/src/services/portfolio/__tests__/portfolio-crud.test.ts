@@ -1,18 +1,25 @@
-import { ObjectId } from 'mongodb';
+import { ObjectId, type ClientSession } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { statsSnapshot } from '@/__tests__/support/fixtures.js';
-import { fakeDb, type DbStub } from '@/__tests__/support/mongo.js';
+import { fakeDb, unconnectedSession, type DbStub } from '@/__tests__/support/mongo.js';
 import { at, recordAt } from '@/__tests__/support/values.js';
 import { AppError } from '@/lib/app-error.js';
 
-const db: { current: DbStub } = { current: fakeDb() };
-vi.mock('@/lib/db.js', () => ({ getDb: () => db.current }));
-const calls: { rebuilt: [string, number][]; assets: string[]; validated: { leverage: number }[] } = {
-    rebuilt: [],
-    assets: [],
-    validated: [],
-};
+const db: { current: DbStub; session: ClientSession } = { current: fakeDb(), session: unconnectedSession() };
+const calls: {
+    rebuilt: [string, number][];
+    assets: string[];
+    validated: { leverage: number }[];
+    transactions: number;
+} = { rebuilt: [], assets: [], validated: [], transactions: 0 };
+vi.mock('@/lib/db.js', () => ({
+    getDb: () => db.current,
+    inTransaction: <T>(work: (session: ClientSession) => Promise<T>) => {
+        calls.transactions += 1;
+        return work(db.session);
+    },
+}));
 
 const state: { unknownSymbols: Set<string>; logViolation: AppError | null } = {
     unknownSymbols: new Set(),
@@ -29,7 +36,7 @@ vi.mock('@/services/market/index.js', () => ({
 }));
 vi.mock('@/services/portfolio/portfolio-rebuild.js', () => ({
     readTrades: () => Promise.resolve([]),
-    rebuild: (userId: ObjectId, number: number) => {
+    rebuild: (userId: ObjectId, number: number, _session: ClientSession) => {
         calls.rebuilt.push([userId.toHexString(), number]);
         return Promise.resolve({});
     },
@@ -42,7 +49,6 @@ vi.mock('@/services/portfolio/portfolio-rebuild.js', () => ({
 const {
     applyDeclaredState,
     deletePortfolio,
-    getOrCreatePortfolio,
     getPortfolio,
     listPortfolios,
     setBaseValue,
@@ -52,7 +58,6 @@ const {
     writeSettings,
 } = await import('@/services/portfolio/portfolio-crud.js');
 const { config } = await import('@/lib/config.js');
-const { DEFAULT_LEVERAGE } = await import('@/utils/portfolio-replay.js');
 
 const USER_ID = new ObjectId('507f1f77bcf86cd799439011');
 
@@ -77,11 +82,16 @@ function portfolio(overrides: Record<string, unknown> = {}): Record<string, unkn
 const setOf = (index = 0): Record<string, unknown> =>
     recordAt(db.current.of('Portfolios').writes.filter((w) => w.method === 'updateOne')[index]?.args, 1, '$set');
 
+/** The options each write to these collections was given, in order. */
+const writeOptions = (...names: string[]): unknown[] =>
+    names.flatMap((name) => db.current.of(name).writes.map((write) => write.args.at(-1)));
+
 beforeEach(() => {
     db.current = fakeDb();
     calls.rebuilt = [];
     calls.assets = [];
     calls.validated = [];
+    calls.transactions = 0;
     state.unknownSymbols = new Set();
     state.logViolation = null;
 });
@@ -130,35 +140,10 @@ describe('getPortfolio', () => {
     });
 });
 
-describe('getOrCreatePortfolio', () => {
-    it('creates the slot on first use, atomically', async () => {
-        db.current = fakeDb({ Portfolios: [portfolio()] });
-        await getOrCreatePortfolio(USER_ID, 0);
-
-        const [filter, update, options] = db.current.of('Portfolios').writes[0]?.args ?? [];
-        expect(filter).toEqual({ userId: USER_ID, number: 0 });
-        expect(options).toEqual({ upsert: true, returnDocument: 'after' });
-        expect(update).toMatchObject({ $setOnInsert: { cash: 0, baseValue: 0, leverage: DEFAULT_LEVERAGE } });
-    });
-
-    it('sets nothing on a slot that already exists', async () => {
-        db.current = fakeDb({ Portfolios: [portfolio({ cash: 5_000 })] });
-        const update = db.current.of('Portfolios');
-        await getOrCreatePortfolio(USER_ID, 0);
-        expect(Object.keys(recordAt(update.writes[0]?.args, 1))).toEqual(['$setOnInsert']);
-    });
-
-    it('throws when the upsert somehow returns nothing', async () => {
-        db.current = fakeDb({ Portfolios: [] });
-        db.current.of('Portfolios').results.findOneAndUpdate = null;
-        await expect(getOrCreatePortfolio(USER_ID, 0)).rejects.toThrow(AppError);
-    });
-});
-
 describe('setBaseValue', () => {
     it('writes the denominator and re-derives every percentage from it', async () => {
         db.current = fakeDb({ Portfolios: [portfolio()] });
-        await setBaseValue(USER_ID, 0, 50_000);
+        await expect(setBaseValue(USER_ID, 0, 50_000)).resolves.toBe(50_000);
 
         expect(setOf()['baseValue']).toBe(50_000);
         expect(calls.rebuilt).toEqual([[USER_ID.toHexString(), 0]]);
@@ -168,6 +153,24 @@ describe('setBaseValue', () => {
         db.current = fakeDb({ Portfolios: [portfolio()] });
         await setBaseValue(USER_ID, 0, 1);
         expect(db.current.of('Portfolios').writes[0]?.method).toBe('findOneAndUpdate');
+    });
+});
+
+describe('each write to a slot', () => {
+    beforeEach(() => {
+        db.current = fakeDb({ Portfolios: [portfolio()] });
+    });
+
+    it.each([
+        ['setBaseValue', () => setBaseValue(USER_ID, 0, 1)],
+        ['setLeverage', () => setLeverage(USER_ID, 0, 2)],
+        ['setDefaultCommission', () => setDefaultCommission(USER_ID, 0, 1)],
+        ['setBenchmarks', () => setBenchmarks(USER_ID, 0, ['SPY'])],
+    ])('%s runs as one transaction, every write in it', async (_name, write) => {
+        await write();
+        expect(calls.transactions).toBe(1);
+        expect(writeOptions('Portfolios').length).toBeGreaterThan(1);
+        for (const options of writeOptions('Portfolios')) expect(options).toHaveProperty('session', db.session);
     });
 });
 
@@ -252,23 +255,29 @@ describe('writeSettings', () => {
     });
 
     it('writes only the settings it was given', async () => {
-        await writeSettings(USER_ID, 0, { leverage: 2 });
+        await writeSettings(USER_ID, 0, { leverage: 2 }, db.session);
         expect(Object.keys(setOf()).sort()).toEqual(['leverage', 'updatedAt']);
     });
 
     it('does not replay the log — the log it has to hold up is arriving in the same request', async () => {
-        await writeSettings(USER_ID, 0, { leverage: 4 });
+        await writeSettings(USER_ID, 0, { leverage: 4 }, db.session);
         expect(calls.validated).toEqual([]);
         expect(calls.rebuilt).toEqual([]);
     });
 
+    it("does not open the slot, and writes in the import's transaction", async () => {
+        await writeSettings(USER_ID, 0, { leverage: 2 }, db.session);
+        expect(db.current.of('Portfolios').writes.map((w) => w.method)).toEqual(['updateOne']);
+        expect(writeOptions('Portfolios')).toEqual([{ session: db.session }]);
+    });
+
     it('touches nothing at all when given no settings', async () => {
-        await writeSettings(USER_ID, 0, {});
+        await writeSettings(USER_ID, 0, {}, db.session);
         expect(db.current.of('Portfolios').writes).toEqual([]);
     });
 
     it('de-duplicates and checks benchmarks it is given', async () => {
-        await writeSettings(USER_ID, 0, { benchmarks: ['SPY', 'SPY', 'QQQ'] });
+        await writeSettings(USER_ID, 0, { benchmarks: ['SPY', 'SPY', 'QQQ'] }, db.session);
         expect(setOf()['benchmarks']).toEqual(['SPY', 'QQQ']);
         expect(calls.assets).toEqual(['SPY', 'QQQ']);
     });
@@ -278,20 +287,21 @@ describe('applyDeclaredState', () => {
     it('overwrites the derived fields with what the owner declared', async () => {
         db.current = fakeDb({ Portfolios: [portfolio()] });
         const stats = statsSnapshot({ realizedPL: 0.42 });
-        await applyDeclaredState(USER_ID, 0, { stats });
+        await applyDeclaredState(USER_ID, 0, { stats }, db.session);
         expect(setOf()['stats']).toBe(stats);
     });
 
     it('writes nothing when the import declared nothing', async () => {
         db.current = fakeDb({ Portfolios: [portfolio()] });
-        await applyDeclaredState(USER_ID, 0, {});
+        await applyDeclaredState(USER_ID, 0, {}, db.session);
         expect(db.current.of('Portfolios').writes).toEqual([]);
     });
 
-    it('does not open the slot — it runs after a rebuild, which already did', async () => {
+    it("does not open the slot, and writes in the import's transaction", async () => {
         db.current = fakeDb({ Portfolios: [portfolio()] });
-        await applyDeclaredState(USER_ID, 0, { valueHistory: [] });
-        expect(db.current.of('Portfolios').writes.every((w) => w.method === 'updateOne')).toBe(true);
+        await applyDeclaredState(USER_ID, 0, { valueHistory: [] }, db.session);
+        expect(db.current.of('Portfolios').writes.map((w) => w.method)).toEqual(['updateOne']);
+        expect(writeOptions('Portfolios')).toEqual([{ session: db.session }]);
     });
 });
 
@@ -303,6 +313,18 @@ describe('deletePortfolio', () => {
         expect(db.current.of('Portfolios').writes[0]?.args[0]).toEqual({ userId: USER_ID, number: 0 });
         expect(db.current.of('Positions').writes[0]?.args[0]).toEqual({ userId: USER_ID, portfolioNumber: 0 });
         expect(db.current.of('Trades').writes[0]?.args[0]).toEqual({ userId: USER_ID, portfolioNumber: 0 });
+    });
+
+    it('deletes all three in one transaction, so a slot never comes back with its old trades', async () => {
+        db.current = fakeDb({ Portfolios: [portfolio()] });
+        await deletePortfolio(USER_ID, 0);
+
+        expect(calls.transactions).toBe(1);
+        expect(writeOptions('Portfolios', 'Positions', 'Trades')).toEqual([
+            { session: db.session },
+            { session: db.session },
+            { session: db.session },
+        ]);
     });
 
     it('refuses a slot that was never used, and deletes nothing', async () => {

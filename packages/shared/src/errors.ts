@@ -81,6 +81,7 @@ export const ERROR_CODES = [
     'BENCHMARK_LIMIT_REACHED',
     'TRADE_LIMIT_REACHED',
     'POSITION_LIMIT_REACHED',
+    'PORTFOLIO_BUSY',
 
     // Notes
     'NOTE_NOT_FOUND',

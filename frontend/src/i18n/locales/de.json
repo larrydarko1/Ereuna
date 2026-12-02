@@ -1066,6 +1066,7 @@
         "BENCHMARK_LIMIT_REACHED": "Du kannst mit höchstens {max} Benchmarks vergleichen.",
         "TRADE_LIMIT_REACHED": "Ein Portfolio fasst höchstens {max} Transaktionen.",
         "POSITION_LIMIT_REACHED": "Ein Portfolio fasst höchstens {max} offene Positionen.",
+        "PORTFOLIO_BUSY": "Eine andere Änderung an diesem Portfolio wird noch gespeichert. Versuche es gleich noch einmal.",
         "NOTE_NOT_FOUND": "Diese Notiz existiert nicht mehr.",
         "NOTE_LIMIT_REACHED": "Du kannst höchstens {max} Notizen zu {symbol} behalten.",
         "ASSET_NOT_FOUND": "Keine Daten für dieses Symbol."

@@ -226,6 +226,7 @@ Derived, and rewritten on every replay. One document per symbol per portfolio.
 | `benchmarks` | string[] | Symbols the equity curve is plotted against. |
 | `stats` | object \| null | The replayed statistics snapshot. Null before the first trade. |
 | `valueHistory` | object[] | `{ date, value }`, replayed end to end. |
+| `version` | number | Counts the writes. Each write bumps it first, inside its transaction, so two saves at once collide on this document and the second is checked against the first. Created by the first write. |
 | `createdAt` | Date | |
 | `updatedAt` | Date | |
 

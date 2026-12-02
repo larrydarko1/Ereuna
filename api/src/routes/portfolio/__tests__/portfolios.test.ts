@@ -32,7 +32,7 @@ beforeEach(async () => {
     service.listPortfolios.mockResolvedValue([portfolioRow()]);
     service.getSummary.mockResolvedValue(portfolioSummary());
     service.deletePortfolio.mockResolvedValue(undefined);
-    service.setBaseValue.mockResolvedValue({ baseValue: 10000, leverage: 1 });
+    service.setBaseValue.mockResolvedValue(10000);
     service.setLeverage.mockResolvedValue(2);
     service.setDefaultCommission.mockResolvedValue(1.5);
     service.setBenchmarks.mockResolvedValue(['SPY']);

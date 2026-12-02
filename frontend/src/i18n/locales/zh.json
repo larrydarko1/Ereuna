@@ -1066,6 +1066,7 @@
         "BENCHMARK_LIMIT_REACHED": "最多只能对比 {max} 个基准。",
         "TRADE_LIMIT_REACHED": "一个投资组合最多可容纳 {max} 笔交易。",
         "POSITION_LIMIT_REACHED": "一个投资组合最多可容纳 {max} 个未平仓仓位。",
+        "PORTFOLIO_BUSY": "此投资组合的另一项更改仍在保存中，请稍后再试。",
         "NOTE_NOT_FOUND": "该笔记已不存在。",
         "NOTE_LIMIT_REACHED": "{symbol} 最多只能保存 {max} 条笔记。",
         "ASSET_NOT_FOUND": "没有该代码的数据。"

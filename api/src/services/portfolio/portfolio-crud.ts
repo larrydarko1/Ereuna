@@ -1,10 +1,11 @@
 /**
  * portfolio-crud — the portfolio slot itself: base value, leverage, commission,
- * benchmarks and deletion. Nothing here touches the trade log; everything that
+ * benchmarks and deletion. Nothing here writes a trade, and the log is deleted
+ * only with its slot; everything that
  * changes what the log *means* ends in a rebuild, because a portfolio's stored
  * numbers are only ever a replay of its trades under the current settings.
  */
-import type { Collection, ObjectId, WithId } from 'mongodb';
+import type { ClientSession, Collection, ObjectId, WithId } from 'mongodb';
 
 import type {
     PortfolioDoc,
@@ -20,7 +21,7 @@ import { config } from '@/lib/config.js';
 import { getDb } from '@/lib/db.js';
 import { getAsset } from '@/services/market/index.js';
 import { readTrades, rebuild, validateLog } from '@/services/portfolio/portfolio-rebuild.js';
-import { DEFAULT_LEVERAGE } from '@/utils/portfolio-replay.js';
+import { runPortfolioTransaction, writePortfolio } from '@/services/portfolio/portfolio-write.js';
 
 export type PortfolioSettings = {
     baseValue?: number;
@@ -65,47 +66,22 @@ export async function listPortfolios(userId: ObjectId): Promise<PortfolioRow[]> 
     }));
 }
 
-export async function getPortfolio(userId: ObjectId, number: number): Promise<WithId<PortfolioDoc>> {
-    const doc = await findPortfolio(userId, number);
+export async function getPortfolio(
+    userId: ObjectId,
+    number: number,
+    options: { session?: ClientSession } = {},
+): Promise<WithId<PortfolioDoc>> {
+    const doc = await findPortfolio(userId, number, options);
     if (doc === null) throw new AppError(404, 'PORTFOLIO_NOT_FOUND', `portfolio ${number} not found`);
     return doc;
 }
 
-export async function findPortfolio(userId: ObjectId, number: number): Promise<WithId<PortfolioDoc> | null> {
-    return collection().findOne({ userId, number });
-}
-
-/**
- * Fetch the slot, creating it on first use.
- * Every write path calls this instead of erroring on a missing slot, so a user
- * makes their first deposit without a separate "create portfolio" step. The
- * upsert is atomic, so two concurrent first writes cannot both insert — the
- * unique index on (userId, number) is what guarantees it.
- */
-export async function getOrCreatePortfolio(userId: ObjectId, number: number): Promise<WithId<PortfolioDoc>> {
-    const now = new Date();
-    const doc = await collection().findOneAndUpdate(
-        { userId, number },
-        {
-            $setOnInsert: {
-                userId,
-                number,
-                cash: 0,
-                baseValue: 0,
-                leverage: DEFAULT_LEVERAGE,
-                defaultCommission: 0,
-                benchmarks: [],
-                stats: null,
-                valueHistory: [],
-                createdAt: now,
-                updatedAt: now,
-            },
-        },
-        { upsert: true, returnDocument: 'after' },
-    );
-
-    if (doc === null) throw new AppError(404, 'PORTFOLIO_NOT_FOUND', `portfolio ${number} could not be opened`);
-    return doc;
+export async function findPortfolio(
+    userId: ObjectId,
+    number: number,
+    options: { session?: ClientSession } = {},
+): Promise<WithId<PortfolioDoc> | null> {
+    return collection().findOne({ userId, number }, options);
 }
 
 /**
@@ -114,12 +90,12 @@ export async function getOrCreatePortfolio(userId: ObjectId, number: number): Pr
  * not move when a trade settles, and setting it re-bases every percentage in
  * the stats, which is why the rebuild runs afterwards.
  */
-export async function setBaseValue(userId: ObjectId, number: number, baseValue: number): Promise<WithId<PortfolioDoc>> {
-    await getOrCreatePortfolio(userId, number);
-    await collection().updateOne({ userId, number }, { $set: { baseValue, updatedAt: new Date() } });
-
-    await rebuild(userId, number);
-    return getPortfolio(userId, number);
+export async function setBaseValue(userId: ObjectId, number: number, baseValue: number): Promise<number> {
+    await writePortfolio(userId, number, async ({ session }) => {
+        await collection().updateOne({ userId, number }, { $set: { baseValue, updatedAt: new Date() } }, { session });
+        await rebuild(userId, number, session);
+    });
+    return baseValue;
 }
 
 export async function setLeverage(userId: ObjectId, number: number, leverage: number): Promise<number> {
@@ -129,31 +105,39 @@ export async function setLeverage(userId: ObjectId, number: number, leverage: nu
         });
     }
 
-    await getOrCreatePortfolio(userId, number);
-    await validateLog(await readTrades(userId, number), leverage);
-
-    await collection().updateOne({ userId, number }, { $set: { leverage, updatedAt: new Date() } });
-    await rebuild(userId, number);
+    await writePortfolio(userId, number, async ({ session }) => {
+        await validateLog(await readTrades(userId, number, { session }), leverage);
+        await collection().updateOne({ userId, number }, { $set: { leverage, updatedAt: new Date() } }, { session });
+        await rebuild(userId, number, session);
+    });
     return leverage;
 }
 
 export async function setDefaultCommission(userId: ObjectId, number: number, commission: number): Promise<number> {
-    await getOrCreatePortfolio(userId, number);
-    await collection().updateOne(
-        { userId, number },
-        { $set: { defaultCommission: commission, updatedAt: new Date() } },
-    );
+    await writePortfolio(userId, number, async ({ session }) => {
+        await collection().updateOne(
+            { userId, number },
+            { $set: { defaultCommission: commission, updatedAt: new Date() } },
+            { session },
+        );
+    });
     return commission;
 }
 
 /**
  * Write settings straight through, without replaying the log against them.
- * Only the import path uses this, and only because the log those settings have
- * to hold up is the one arriving in the same request — validating against the
- * book being replaced would reject a file that is perfectly consistent with
- * itself. Every other caller goes through `setLeverage`, which does replay.
+ * Only the import path uses this, inside its own write, and only because the
+ * log those settings have to hold up is the one arriving in the same request —
+ * validating against the book being replaced would reject a file that is
+ * perfectly consistent with itself. Every other caller goes through
+ * `setLeverage`, which does replay.
  */
-export async function writeSettings(userId: ObjectId, number: number, settings: PortfolioSettings): Promise<void> {
+export async function writeSettings(
+    userId: ObjectId,
+    number: number,
+    settings: PortfolioSettings,
+    session: ClientSession,
+): Promise<void> {
     const benchmarks = settings.benchmarks === undefined ? undefined : [...new Set(settings.benchmarks)];
     const set = {
         ...(settings.baseValue !== undefined ? { baseValue: settings.baseValue } : {}),
@@ -165,8 +149,7 @@ export async function writeSettings(userId: ObjectId, number: number, settings: 
 
     if (benchmarks !== undefined) await Promise.all(benchmarks.map((symbol) => getAsset(symbol)));
 
-    await getOrCreatePortfolio(userId, number);
-    await collection().updateOne({ userId, number }, { $set: { ...set, updatedAt: new Date() } });
+    await collection().updateOne({ userId, number }, { $set: { ...set, updatedAt: new Date() } }, { session });
 }
 
 /**
@@ -177,14 +160,19 @@ export async function writeSettings(userId: ObjectId, number: number, settings: 
  * replayed one — and replaced by the replay again the next time a trade is
  * written, because from that point the log is the thing being measured.
  */
-export async function applyDeclaredState(userId: ObjectId, number: number, declared: DeclaredState): Promise<void> {
+export async function applyDeclaredState(
+    userId: ObjectId,
+    number: number,
+    declared: DeclaredState,
+    session: ClientSession,
+): Promise<void> {
     const set = {
         ...(declared.stats !== undefined ? { stats: declared.stats } : {}),
         ...(declared.valueHistory !== undefined ? { valueHistory: declared.valueHistory } : {}),
     };
     if (Object.keys(set).length === 0) return;
 
-    await collection().updateOne({ userId, number }, { $set: { ...set, updatedAt: new Date() } });
+    await collection().updateOne({ userId, number }, { $set: { ...set, updatedAt: new Date() } }, { session });
 }
 
 export async function setBenchmarks(userId: ObjectId, number: number, symbols: readonly string[]): Promise<string[]> {
@@ -199,22 +187,29 @@ export async function setBenchmarks(userId: ObjectId, number: number, symbols: r
     const unique = [...new Set(symbols)];
     await Promise.all(unique.map((symbol) => getAsset(symbol)));
 
-    await getOrCreatePortfolio(userId, number);
-    await collection().updateOne({ userId, number }, { $set: { benchmarks: unique, updatedAt: new Date() } });
-
+    await writePortfolio(userId, number, async ({ session }) => {
+        await collection().updateOne(
+            { userId, number },
+            { $set: { benchmarks: unique, updatedAt: new Date() } },
+            { session },
+        );
+    });
     return unique;
 }
 
-/** Delete a portfolio and everything derived from it. */
+/**
+ * Delete a portfolio and everything derived from it, together: a slot deleted
+ * without its trades would get them back the next time it is used.
+ */
 export async function deletePortfolio(userId: ObjectId, number: number): Promise<void> {
     const db = getDb();
-    const result = await collection().deleteOne({ userId, number });
-    if (result.deletedCount === 0) throw new AppError(404, 'PORTFOLIO_NOT_FOUND', `portfolio ${number} not found`);
+    await runPortfolioTransaction(async (session) => {
+        const result = await collection().deleteOne({ userId, number }, { session });
+        if (result.deletedCount === 0) throw new AppError(404, 'PORTFOLIO_NOT_FOUND', `portfolio ${number} not found`);
 
-    await Promise.all([
-        db.collection<PositionDoc>('Positions').deleteMany({ userId, portfolioNumber: number }),
-        db.collection<TradeDoc>('Trades').deleteMany({ userId, portfolioNumber: number }),
-    ]);
+        await db.collection<PositionDoc>('Positions').deleteMany({ userId, portfolioNumber: number }, { session });
+        await db.collection<TradeDoc>('Trades').deleteMany({ userId, portfolioNumber: number }, { session });
+    });
 }
 
 function collection(): Collection<PortfolioDoc> {

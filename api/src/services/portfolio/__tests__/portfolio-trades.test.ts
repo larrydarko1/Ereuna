@@ -1,13 +1,13 @@
-import { ObjectId, type WithId } from 'mongodb';
+import { ObjectId, type ClientSession, type WithId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TradeDoc } from '@ereuna/shared';
 
-import { fakeDb, type DbStub } from '@/__tests__/support/mongo.js';
-import { at } from '@/__tests__/support/values.js';
+import { fakeDb, unconnectedSession, type DbStub } from '@/__tests__/support/mongo.js';
+import { at, recordAt } from '@/__tests__/support/values.js';
 import { AppError } from '@/lib/app-error.js';
 
-const db: { current: DbStub } = { current: fakeDb() };
+const db: { current: DbStub; session: ClientSession } = { current: fakeDb(), session: unconnectedSession() };
 vi.mock('@/lib/db.js', () => ({ getDb: () => db.current }));
 const calls: {
     rebuilt: number;
@@ -15,16 +15,34 @@ const calls: {
     validated: { trades: { symbol: string | null; createdAt: Date }[]; leverage: number }[];
     settings: unknown[];
     declared: unknown[];
-} = { rebuilt: 0, assets: [], validated: [], settings: [], declared: [] };
+    transactions: number;
+    sessions: unknown[];
+} = { rebuilt: 0, assets: [], validated: [], settings: [], declared: [], transactions: 0, sessions: [] };
 
+const SLOT = { _id: new ObjectId(), leverage: 2, defaultCommission: 4.95 };
+vi.mock('@/services/portfolio/portfolio-write.js', () => ({
+    writePortfolio: <T>(
+        _u: unknown,
+        _n: unknown,
+        work: (write: { session: ClientSession; portfolio: typeof SLOT }) => Promise<T>,
+    ) => {
+        calls.transactions += 1;
+        return work({ session: db.session, portfolio: SLOT });
+    },
+}));
 vi.mock('@/services/portfolio/portfolio-crud.js', () => ({
-    getOrCreatePortfolio: () => Promise.resolve({ _id: new ObjectId(), leverage: 2, defaultCommission: 4.95 }),
-    writeSettings: (_u: unknown, _n: unknown, settings: unknown) => {
+    getPortfolio: (_u: unknown, _n: unknown, options: { session?: ClientSession }) => {
+        calls.sessions.push(options.session);
+        return Promise.resolve(SLOT);
+    },
+    writeSettings: (_u: unknown, _n: unknown, settings: unknown, session: ClientSession) => {
         calls.settings.push(settings);
+        calls.sessions.push(session);
         return Promise.resolve();
     },
-    applyDeclaredState: (_u: unknown, _n: unknown, declared: unknown) => {
+    applyDeclaredState: (_u: unknown, _n: unknown, declared: unknown, session: ClientSession) => {
         calls.declared.push(declared);
+        calls.sessions.push(session);
         return Promise.resolve();
     },
 }));
@@ -43,9 +61,13 @@ vi.mock('@/services/market/index.js', () => ({
     },
 }));
 vi.mock('@/services/portfolio/portfolio-rebuild.js', () => ({
-    readTrades: () => Promise.resolve(state.existing),
-    rebuild: () => {
+    readTrades: (_u: unknown, _n: unknown, options: { session?: ClientSession }) => {
+        calls.sessions.push(options.session);
+        return Promise.resolve(state.existing);
+    },
+    rebuild: (_u: unknown, _n: unknown, session: ClientSession) => {
         calls.rebuilt += 1;
+        calls.sessions.push(session);
         return Promise.resolve({});
     },
     validateLog: (trades: { symbol: string | null; createdAt: Date }[], leverage: number) => {
@@ -93,8 +115,16 @@ function stored(overrides: Partial<TradeDoc> = {}): WithId<TradeDoc> {
     } as WithId<TradeDoc>;
 }
 
+/** The session each read and write of the path was given. */
+function sessionsUsed(): Set<unknown> {
+    const tradeWrites = db.current.of('Trades').writes.map((write) => recordAt(write.args.at(-1))['session']);
+    return new Set([...calls.sessions, ...tradeWrites]);
+}
+
 beforeEach(() => {
     db.current = fakeDb({ Trades: [] });
+    calls.transactions = 0;
+    calls.sessions = [];
     calls.rebuilt = 0;
     calls.assets = [];
     calls.validated = [];
@@ -154,6 +184,12 @@ describe('addTrade', () => {
         expect(calls.rebuilt).toBe(1);
     });
 
+    it('reads, writes and rebuilds in one transaction', async () => {
+        await addTrade(USER_ID, 0, input());
+        expect(calls.transactions).toBe(1);
+        expect(sessionsUsed()).toEqual(new Set([db.session]));
+    });
+
     it('validates against the whole log, so a back-dated trade is checked in its own place', async () => {
         state.existing = [stored()];
         await addTrade(USER_ID, 0, input({ tradeDate: new Date('2020-01-01T00:00:00.000Z') }));
@@ -176,6 +212,7 @@ describe('addTrade', () => {
             code: 'ASSET_NOT_FOUND',
         });
         expect(db.current.of('Trades').writes).toEqual([]);
+        expect(calls.transactions).toBe(0);
     });
 
     it('looks up no symbol for a cash movement', async () => {
@@ -226,6 +263,16 @@ describe('updateTrade', () => {
         expect(calls.rebuilt).toBe(1);
     });
 
+    it('reads the original, writes and rebuilds in one transaction', async () => {
+        await updateTrade(USER_ID, 0, TRADE_ID, input());
+        expect(calls.transactions).toBe(1);
+        expect(sessionsUsed()).toEqual(new Set([db.session]));
+        expect(db.current.of('Trades').findOne).toHaveBeenCalledWith(
+            { _id: TRADE_ID, userId: USER_ID, portfolioNumber: 0 },
+            { session: db.session },
+        );
+    });
+
     it('keeps the original creation time, so same-day ordering does not shift', async () => {
         await updateTrade(USER_ID, 0, TRADE_ID, input());
         expect(calls.validated[0]?.trades[0]?.createdAt).toEqual(new Date('2026-01-01T00:00:00.000Z'));
@@ -273,6 +320,12 @@ describe('deleteTrade', () => {
         expect(calls.rebuilt).toBe(1);
     });
 
+    it('reads, deletes and rebuilds in one transaction', async () => {
+        await deleteTrade(USER_ID, 0, TRADE_ID);
+        expect(calls.transactions).toBe(1);
+        expect(sessionsUsed()).toEqual(new Set([db.session]));
+    });
+
     it('refuses to delete a trade that would leave the log inconsistent', async () => {
         state.violation = new AppError(422, 'INSUFFICIENT_BUYING_POWER', 'short');
         await expect(deleteTrade(USER_ID, 0, TRADE_ID)).rejects.toBe(state.violation);
@@ -304,6 +357,21 @@ describe('replaceTrades', () => {
         const writes = db.current.of('Trades').writes;
         expect(writes[0]?.method).toBe('deleteMany');
         expect(writes[1]?.method).toBe('insertMany');
+    });
+
+    it('writes the settings, the new log and the declared record in one transaction', async () => {
+        await replaceTrades(USER_ID, 0, [input()], { settings: { leverage: 4 }, declared: { valueHistory: [] } });
+        expect(calls.transactions).toBe(1);
+        expect(sessionsUsed()).toEqual(new Set([db.session]));
+    });
+
+    it('checks the whole file before it opens the slot', async () => {
+        state.unknownSymbols = new Set(['NOPE']);
+        await expect(replaceTrades(USER_ID, 0, [input({ symbol: 'NOPE' })])).rejects.toMatchObject({
+            code: 'ASSET_NOT_FOUND',
+        });
+        expect(calls.transactions).toBe(0);
+        expect(calls.settings).toEqual([]);
     });
 
     it('clears the log for an empty import without inserting anything', async () => {

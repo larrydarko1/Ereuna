@@ -1066,6 +1066,7 @@
         "BENCHMARK_LIMIT_REACHED": "Tista’ tqabbel ma’ mhux iktar minn {max} benchmarks.",
         "TRADE_LIMIT_REACHED": "Portafoll jesa’ l-iktar {max} tranżazzjonijiet.",
         "POSITION_LIMIT_REACHED": "Portafoll jesa’ l-iktar {max} pożizzjonijiet miftuħa.",
+        "PORTFOLIO_BUSY": "Bidla oħra f’dan il-portafoll għadha qed tiġi salvata. Erġa’ pprova ftit wara.",
         "NOTE_NOT_FOUND": "Dik in-nota m’għadhiex teżisti.",
         "NOTE_LIMIT_REACHED": "Tista’ żżomm l-iktar {max} noti fuq {symbol}.",
         "ASSET_NOT_FOUND": "M’hemm l-ebda data għal dak is-simbolu."

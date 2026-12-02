@@ -9,7 +9,7 @@
  * before it is written, so a back-dated insert is checked against the state that
  * actually preceded it rather than against today's balance.
  */
-import type { ObjectId, WithId } from 'mongodb';
+import type { ClientSession, ObjectId, WithId } from 'mongodb';
 
 import type { PortfolioDoc, PositionDoc, TradeDoc } from '@ereuna/shared';
 
@@ -31,10 +31,14 @@ type PortfolioState = ReplayResult & {
  * `ReplayTrade`, and keeping the `_id` lets the write paths identify a specific
  * trade inside a candidate log without a second read.
  */
-export async function readTrades(userId: ObjectId, portfolioNumber: number): Promise<WithId<TradeDoc>[]> {
+export async function readTrades(
+    userId: ObjectId,
+    portfolioNumber: number,
+    options: { session?: ClientSession } = {},
+): Promise<WithId<TradeDoc>[]> {
     return getDb()
         .collection<TradeDoc>('Trades')
-        .find({ userId, portfolioNumber })
+        .find({ userId, portfolioNumber }, options)
         .sort({ tradeDate: 1, createdAt: 1 })
         .toArray();
 }
@@ -59,25 +63,27 @@ export async function validateLog(trades: readonly ReplayTrade[], leverage: numb
 }
 
 /**
- * Replay the stored log and persist what falls out of it.
+ * Replay the stored log and persist what falls out of it, inside the write's
+ * transaction, so the log it reads includes the write itself.
  * Dividends are folded in as cash flows computed from the schedule and the
  * holdings on each payment date — they are derived on every rebuild and never
  * written to the trade log, so a corrected schedule takes effect immediately.
  */
-export async function rebuild(userId: ObjectId, portfolioNumber: number): Promise<PortfolioState> {
-    const db = getDb();
-    const [trades, portfolio] = await Promise.all([
-        readTrades(userId, portfolioNumber),
-        db
-            .collection<PortfolioDoc>('Portfolios')
-            .findOne({ userId, number: portfolioNumber }, { projection: { baseValue: 1, leverage: 1 } }),
-    ]);
+export async function rebuild(
+    userId: ObjectId,
+    portfolioNumber: number,
+    session: ClientSession,
+): Promise<PortfolioState> {
+    const trades = await readTrades(userId, portfolioNumber, { session });
+    const portfolio = await getDb()
+        .collection<PortfolioDoc>('Portfolios')
+        .findOne({ userId, number: portfolioNumber }, { projection: { baseValue: 1, leverage: 1 }, session });
 
     const flows = dividendCashFlows(trades, await dividendSchedules(symbolsOf(trades)));
     const leverage = portfolio?.leverage;
     const state = replayTrades(trades, { cashFlows: flows, ...(leverage !== undefined ? { leverage } : {}) });
 
-    await persist(userId, portfolioNumber, trades, state, portfolio?.baseValue ?? 0);
+    await persist(userId, portfolioNumber, { trades, state, baseValue: portfolio?.baseValue ?? 0 }, session);
     return { ...state, trades };
 }
 
@@ -112,19 +118,19 @@ function symbolsOf(trades: readonly ReplayTrade[]): string[] {
 async function persist(
     userId: ObjectId,
     portfolioNumber: number,
-    trades: readonly ReplayTrade[],
-    state: ReplayResult,
-    baseValue: number,
+    replayed: { trades: readonly ReplayTrade[]; state: ReplayResult; baseValue: number },
+    session: ClientSession,
 ): Promise<void> {
-    const db = getDb();
+    const { trades, state, baseValue } = replayed;
     const now = new Date();
 
-    await Promise.all([
-        // Replace the whole position set rather than diffing it: the replay is
-        // authoritative, so a delete-then-insert cannot leave a position the log
-        // no longer supports, which a targeted update can.
-        replacePositions(userId, portfolioNumber, state, now),
-        db.collection<PortfolioDoc>('Portfolios').updateOne(
+    // Replace the whole position set rather than diffing it: the replay is
+    // authoritative, so a delete-then-insert cannot leave a position the log
+    // no longer supports, which a targeted update can.
+    await replacePositions(userId, portfolioNumber, { state, now }, session);
+    await getDb()
+        .collection<PortfolioDoc>('Portfolios')
+        .updateOne(
             { userId, number: portfolioNumber },
             {
                 $set: {
@@ -134,18 +140,19 @@ async function persist(
                     updatedAt: now,
                 },
             },
-        ),
-    ]);
+            { session },
+        );
 }
 
 async function replacePositions(
     userId: ObjectId,
     portfolioNumber: number,
-    state: ReplayResult,
-    now: Date,
+    replayed: { state: ReplayResult; now: Date },
+    session: ClientSession,
 ): Promise<void> {
+    const { state, now } = replayed;
     const positions = getDb().collection<PositionDoc>('Positions');
-    await positions.deleteMany({ userId, portfolioNumber });
+    await positions.deleteMany({ userId, portfolioNumber }, { session });
 
     if (state.positions.length === 0) return;
 
@@ -159,6 +166,7 @@ async function replacePositions(
             avgPrice: position.avgPrice,
             updatedAt: now,
         })),
+        { session },
     );
 }
 

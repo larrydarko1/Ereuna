@@ -212,6 +212,25 @@ describe('Portfolio', () => {
         wrapper.unmount();
     });
 
+    it('keeps a trade the portfolio was too busy for in its dialog, as typed, to save again', async () => {
+        seed();
+        api.on('POST /api/portfolios/0/trades', { error: 'PORTFOLIO_BUSY' }, { status: 409 });
+        const wrapper = await view();
+
+        await click(toolbar(wrapper, 0));
+        await fillTrade('AAPL', '5', '200');
+        await click(getElement('.dialog__footer .btn--primary'));
+
+        expect(getElement('.dialog [role="alert"]').textContent).toBe(i18n.global.t('errors.PORTFOLIO_BUSY'));
+        expect(field(i18n.global.t('portfolio.shares')).value).toBe('5');
+
+        api.on('POST /api/portfolios/0/trades', trade({ id: objectId(2) }));
+        await click(getElement('.dialog__footer .btn--primary'));
+
+        expect(document.body.querySelector('.trade-dialog')).toBeNull();
+        wrapper.unmount();
+    });
+
     it('opens the trade dialog on the row being corrected', async () => {
         seed();
         const wrapper = await view();

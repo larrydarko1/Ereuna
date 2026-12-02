@@ -1066,6 +1066,7 @@
         "BENCHMARK_LIMIT_REACHED": "Puedes comparar con un máximo de {max} índices de referencia.",
         "TRADE_LIMIT_REACHED": "Una cartera admite como máximo {max} operaciones.",
         "POSITION_LIMIT_REACHED": "Una cartera admite como máximo {max} posiciones abiertas.",
+        "PORTFOLIO_BUSY": "Todavía se está guardando otro cambio en esta cartera. Inténtalo de nuevo en un momento.",
         "NOTE_NOT_FOUND": "Esa nota ya no existe.",
         "NOTE_LIMIT_REACHED": "Puedes guardar como máximo {max} notas sobre {symbol}.",
         "ASSET_NOT_FOUND": "No hay datos para ese símbolo."

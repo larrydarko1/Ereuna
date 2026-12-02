@@ -8,6 +8,7 @@
  * portfolio of its own, so they can run in any order.
  */
 import type { Locator, Page } from '@playwright/test';
+
 import { test, expect } from '../support/fixtures';
 import { seedAsset } from '../support/seed';
 
@@ -40,6 +41,15 @@ async function buy(page: Page, symbol: string, shares: string, price: string, da
     await dialog.getByLabel('Date').fill(date);
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(dialog).toHaveCount(0);
+}
+
+/** A token of the page's own session, to send requests the page would send. */
+async function accessTokenOf(page: Page): Promise<string> {
+    const body: unknown = await (await page.request.post('/api/auth/refresh')).json();
+    if (typeof body !== 'object' || body === null || !('accessToken' in body) || typeof body.accessToken !== 'string') {
+        throw new Error('the refresh answered without an access token');
+    }
+    return body.accessToken;
 }
 
 /** One row of the transaction log, found by the symbol it names. */
@@ -150,5 +160,48 @@ test.describe('Export and import', () => {
 
         await expect(page.getByRole('alert')).toContainText('not an Ereuna portfolio export');
         await expect(page.getByRole('dialog').getByRole('button', { name: 'Import' })).toBeDisabled();
+    });
+});
+
+// These send what two tabs would, straight to the API, on slots no other spec uses
+test.describe('Saving at the same time', () => {
+    // Two tabs saving at once both used to read the log before either wrote, so
+    // each buy was checked against cash the other had already spent
+    test('two buys sent together cannot both spend the same cash', async ({ authedPage: page }) => {
+        const asset = await seedAsset();
+
+        const accessToken = await accessTokenOf(page);
+        const trades = '/api/portfolios/9/trades';
+        const save = (data: Record<string, unknown>) =>
+            page.request.post(trades, { headers: { Authorization: `Bearer ${accessToken}` }, data });
+
+        expect((await save({ action: 'deposit', total: 1000, tradeDate: '2026-01-02' })).status()).toBe(201);
+        const buy = { action: 'buy', symbol: asset.symbol, shares: 8, price: 100, total: 800, tradeDate: '2026-01-05' };
+        const answers = await Promise.all([save(buy), save(buy)]);
+
+        expect(answers.map((answer) => answer.status()).toSorted((a, b) => a - b)).toEqual([201, 422]);
+        const listed: unknown = await (
+            await page.request.get(trades, { headers: { Authorization: `Bearer ${accessToken}` } })
+        ).json();
+        expect(listed).toMatchObject({ total: 2 });
+    });
+
+    test('two buys sent together that both fit are both saved, the second after the first', async ({
+        authedPage: page,
+    }) => {
+        const asset = await seedAsset();
+
+        const accessToken = await accessTokenOf(page);
+        const headers = { Authorization: `Bearer ${accessToken}` };
+        const trades = '/api/portfolios/8/trades';
+        const save = (data: Record<string, unknown>) => page.request.post(trades, { headers, data });
+
+        expect((await save({ action: 'deposit', total: 1000, tradeDate: '2026-01-02' })).status()).toBe(201);
+        const buy = { action: 'buy', symbol: asset.symbol, shares: 1, price: 100, total: 100, tradeDate: '2026-01-05' };
+        const answers = await Promise.all([save(buy), save(buy)]);
+
+        expect(answers.map((answer) => answer.status())).toEqual([201, 201]);
+        const listed: unknown = await (await page.request.get(trades, { headers })).json();
+        expect(listed).toMatchObject({ total: 3 });
     });
 });
