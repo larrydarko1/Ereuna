@@ -15,6 +15,8 @@ here marks a point in development, and its date is the day the number was set.
 
 ## [Unreleased]
 
+## [2026.12.0] - 2026-12-02
+
 ### Upgrading
 
 1. Set `METRICS_TOKEN` to a random value of at least 32 characters in the production
