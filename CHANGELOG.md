@@ -15,6 +15,8 @@ here marks a point in development, and its date is the day the number was set.
 
 ## [Unreleased]
 
+## [2026.12.0] - 2026-12-02
+
 ### Upgrading
 
 1. Set `METRICS_TOKEN` to a random value of at least 32 characters in the production
@@ -65,6 +67,8 @@ here marks a point in development, and its date is the day the number was set.
 ### Security
 
 - In production, `/metrics` answers only with a bearer token: the API, the worker and the ingestor refuse to start without `METRICS_TOKEN`. It used to be optional, and unset left the endpoint open.
+- Anyone could exhaust the API's memory by flooding its live-feed socket with pings, before signing in (GHSA-37g9-w4hg-h9qr). The socket server now runs the fixed `ws` 8.23.1.
+- `npm audit` still reports the same advisory against `ws` 8.21, which the Socket.IO browser client lists; no release of the client has moved past it yet. It does not reach Ereuna: the browser connects with its own WebSocket and never loads `ws`.
 
 ## [2026.11.0] - 2026-11-21
 

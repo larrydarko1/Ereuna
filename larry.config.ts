@@ -51,6 +51,16 @@ export default defineConfig({
             allowlist: [
                 // Each entry: { id, package, reason, expires }. The reason must say BOTH
                 // why it cannot be fixed here and why it is unreachable in this code.
+                {
+                    id: 'GHSA-37g9-w4hg-h9qr',
+                    package: 'ws',
+                    reason:
+                        'Not fixable here: engine.io-client 6.6.8, the newest (under socket.io-client 4.8.4, also the newest), pins ws ~8.21.0, and the fix is 8.23.0. ' +
+                        "Unreachable: the frontend is its only shipped consumer, and engine.io-client's `browser` field swaps websocket.node.js, its one file importing ws, for a " +
+                        "transport on the browser's own WebSocket; the built frontend/dist holds none of ws's code. In Node, only the api's socket.io-client devDependency loads it, " +
+                        "in tests against the test's own server. The api's socket server (engine.io, socket.io-adapter) is a separate path on the fixed ws 8.23.1, which npm ls must keep showing.",
+                    expires: '2027-01-04',
+                },
             ],
         },
         // This repo's answers:
