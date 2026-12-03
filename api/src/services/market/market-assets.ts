@@ -69,9 +69,10 @@ export async function searchAssets(term: string, limit: number): Promise<AssetSu
                                     score('$Symbol', escaped, 500),
                                     score('$ISIN', escaped, 400),
                                     score('$Name', escaped, 300),
-                                    { $cond: [{ $eq: ['$AssetType', 'Common Stock'] }, 50, 0] },
+                                    // The values AssetInfo stores: AMEX and NYSE Arca listings sit under NYSE
+                                    { $cond: [{ $eq: ['$AssetType', 'Stock'] }, 50, 0] },
                                     { $cond: [{ $eq: ['$AssetType', 'ETF'] }, 30, 0] },
-                                    { $cond: [{ $in: ['$Exchange', ['NASDAQ', 'NYSE', 'AMEX']] }, 20, 0] },
+                                    { $cond: [{ $in: ['$Exchange', ['NASDAQ', 'NYSE']] }, 20, 0] },
                                 ],
                             },
                         },
