@@ -4,6 +4,7 @@
  * categorical filter's options.
  * Does NOT own: applying a filter (screener-filters.ts) or querying results
  * (screener-query.ts).
+ * Every bound is taken over listed assets only, the ones a screener can return.
  */
 import { z } from 'zod';
 
@@ -46,7 +47,7 @@ export async function getEnumOptions(spec: EnumFilterSpec): Promise<string[]> {
         async () => {
             const values = await getDb()
                 .collection<AssetInfoDoc>('AssetInfo')
-                .distinct(path, { [path]: { $nin: [null, '', 'None'] } });
+                .distinct(path, { Delisted: { $ne: true }, [path]: { $nin: [null, '', 'None'] } });
             return values.filter((v): v is string => typeof v === 'string').sort((a, b) => a.localeCompare(b));
         },
         { dataType: 'static' },
@@ -62,7 +63,7 @@ export async function getDateBounds(spec: DateFilterSpec): Promise<DateBounds> {
             const [result] = await getDb()
                 .collection<AssetInfoDoc>('AssetInfo')
                 .aggregate<{ min: Date | null; max: Date | null }>([
-                    { $match: { [spec.queryPath]: { $type: 'date' } } },
+                    { $match: { Delisted: { $ne: true }, [spec.queryPath]: { $type: 'date' } } },
                     { $group: { _id: null, min: { $min: `$${spec.queryPath}` }, max: { $max: `$${spec.queryPath}` } } },
                 ])
                 .toArray();
@@ -101,7 +102,7 @@ async function fetchFieldBounds(path: string): Promise<FilterBounds> {
     const [result] = await getDb()
         .collection<AssetInfoDoc>('AssetInfo')
         .aggregate<{ min: number | null; max: number | null }>([
-            { $match: { [path]: { $type: 'number' } } },
+            { $match: { Delisted: { $ne: true }, [path]: { $type: 'number' } } },
             { $group: { _id: null, min: { $min: boundsExpr(path) }, max: { $max: boundsExpr(path) } } },
         ])
         .toArray();
@@ -132,7 +133,7 @@ async function fetchPriceBounds(): Promise<FilterBounds> {
     const [result] = await getDb()
         .collection<AssetInfoDoc>('AssetInfo')
         .aggregate<{ max: number | null }>([
-            { $match: { 'TimeSeries.close': { $type: 'number' } } },
+            { $match: { 'Delisted': { $ne: true }, 'TimeSeries.close': { $type: 'number' } } },
             { $group: { _id: null, max: { $max: '$TimeSeries.close' } } },
         ])
         .toArray();

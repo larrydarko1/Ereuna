@@ -112,7 +112,7 @@ export async function runHiddenSymbols(
     const result = await withCache(
         userKey(userId.toHexString(), 'screener', 'hidden', String(page), String(limit)),
         screenerResultPageSchema,
-        () => executeQuery({ Symbol: { $in: hiddenSymbols } }, { page, limit, columns }),
+        () => executeQuery({ Delisted: { $ne: true }, Symbol: { $in: hiddenSymbols } }, { page, limit, columns }),
         { dataType: 'price' },
     );
     return withLatestPrices(result);
@@ -153,7 +153,8 @@ function withQuote(item: ScreenerResult, quote: Quote | undefined): ScreenerResu
  * assigning each to `query.$expr` in turn silently keeps only the last.
  */
 function buildQuery(filters: Record<string, ScreenerFilterValue>, hiddenSymbols: string[] = []): Filter<AssetInfoDoc> {
-    const query: Filter<AssetInfoDoc> = {};
+    // A delisted asset keeps its last figures, so without this it still matches filters
+    const query: Filter<AssetInfoDoc> = { Delisted: { $ne: true } };
     const expressions: Document[] = [];
 
     for (const spec of RANGE_FILTERS) {
