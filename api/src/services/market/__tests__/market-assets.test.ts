@@ -96,9 +96,9 @@ describe('searchAssets', () => {
         expect(JSON.stringify(terms[0])).toContain('"^aa"');
         expect(terms[0]).toMatchObject({ $cond: [expect.anything(), 1000, 0] });
         expect(terms[3]).toMatchObject({ $cond: [expect.anything(), 500, 0] });
-        expect(terms[6]).toEqual({ $cond: [{ $eq: ['$AssetType', 'Common Stock'] }, 50, 0] });
+        expect(terms[6]).toEqual({ $cond: [{ $eq: ['$AssetType', 'Stock'] }, 50, 0] });
         expect(terms[7]).toEqual({ $cond: [{ $eq: ['$AssetType', 'ETF'] }, 30, 0] });
-        expect(terms[8]).toEqual({ $cond: [{ $in: ['$Exchange', ['NASDAQ', 'NYSE', 'AMEX']] }, 20, 0] });
+        expect(terms[8]).toEqual({ $cond: [{ $in: ['$Exchange', ['NASDAQ', 'NYSE']] }, 20, 0] });
     });
 
     it('caches under a lowercased term as reference data', async () => {
@@ -116,7 +116,7 @@ describe('searchAssets', () => {
                     Name: 'Apple Inc',
                     ISIN: 'US0378331005',
                     Exchange: 'NASDAQ',
-                    AssetType: 'Common Stock',
+                    AssetType: 'Stock',
                     Currency: 'USD',
                     Sector: 'Technology',
                     MarketCapitalization: 3e12,
@@ -131,7 +131,7 @@ describe('searchAssets', () => {
                 name: 'Apple Inc',
                 isin: 'US0378331005',
                 exchange: 'NASDAQ',
-                assetType: 'Common Stock',
+                assetType: 'Stock',
                 currency: 'USD',
                 sector: 'Technology',
                 marketCap: 3e12,
@@ -163,7 +163,7 @@ describe('assetProfile', () => {
             AssetInfo: [
                 asset({
                     Name: 'Apple Inc',
-                    AssetType: 'Common Stock',
+                    AssetType: 'Stock',
                     Exchange: 'NASDAQ',
                     IPO: '1980-12-12',
                     Sector: 'Technology',
@@ -182,7 +182,7 @@ describe('assetProfile', () => {
         expect(profile).toMatchObject({
             symbol: 'AAPL',
             name: 'Apple Inc',
-            assetType: 'Common Stock',
+            assetType: 'Stock',
             exchange: 'NASDAQ',
             ipo: '1980-12-12',
             sector: 'Technology',
