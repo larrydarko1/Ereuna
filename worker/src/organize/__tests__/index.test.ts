@@ -21,13 +21,25 @@ const state: {
     blocked: string | null;
     release: (() => void) | null;
     lockHeld: boolean;
+    fundamentals: boolean;
 } = {
     waitMs: 60_000,
     universe: [{ symbol: 'AAPL' }, { symbol: 'GONE' }],
     blocked: null,
     release: null,
     lockHeld: false,
+    fundamentals: true,
 };
+// A getter, because a mock factory's result outlives resetModules
+vi.mock('@/lib/config.js', () => ({
+    config: {
+        tiingo: {
+            get fundamentals(): boolean {
+                return state.fundamentals;
+            },
+        },
+    },
+}));
 vi.mock('@/organize/lock.js', () => ({
     withNightlyLock: <T>(work: () => Promise<T>): Promise<T | null> =>
         state.lockHeld ? Promise.resolve(null) : work(),
@@ -123,6 +135,7 @@ beforeEach(async () => {
     state.blocked = null;
     state.release = null;
     state.lockHeld = false;
+    state.fundamentals = true;
 
     vi.resetModules();
     ({ startOrganizer, stopOrganizer } = await import('@/organize/index.js'));
@@ -138,6 +151,12 @@ describe('the nightly line', () => {
     it("runs every step, in the order each one's inputs are written", async () => {
         await runOnce();
         expect(order).toEqual(THE_LINE);
+    });
+
+    it('skips only the fundamentals when the key has no Fundamentals add-on', async () => {
+        state.fundamentals = false;
+        await runOnce();
+        expect(order).toEqual(THE_LINE.filter((name) => name !== 'fundamentals'));
     });
 
     it('costs one step and not the run when a step throws', async () => {

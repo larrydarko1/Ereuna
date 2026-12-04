@@ -15,6 +15,12 @@ here marks a point in development, and its date is the day the number was set.
 
 ## [Unreleased]
 
+### Added
+
+- `TIINGO_FUNDAMENTALS=false` in the worker's env skips the nightly statements step, for a
+  Tiingo key without the Fundamentals add-on. Without it every stock's request was refused
+  and still counted against the hourly allowance.
+
 ### Fixed
 
 - Search puts a stock ahead of an equally good ETF, fund or crypto match, as it was
