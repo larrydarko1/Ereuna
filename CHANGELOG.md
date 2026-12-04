@@ -19,6 +19,8 @@ here marks a point in development, and its date is the day the number was set.
 
 - Search puts a stock ahead of an equally good ETF, fund or crypto match, as it was
   meant to. The boost checked for an asset type the data never stores.
+- The screener no longer lists delisted assets, and its filter ranges and options come
+  from listed assets only.
 
 ## [2026.12.0] - 2026-12-02
 

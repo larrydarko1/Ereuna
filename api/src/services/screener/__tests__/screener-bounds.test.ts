@@ -33,6 +33,9 @@ const derived: RangeFilterSpec = {
     bounds: { kind: 'derived' },
 };
 
+/** A delisted asset's stale figures would widen a slider past anything the screener can return. */
+const LISTED = { Delisted: { $ne: true } };
+
 const pipelineOf = (): unknown[] => {
     const stages = db.current.of('AssetInfo').filters[0];
     return isList(stages) ? stages : [];
@@ -64,7 +67,7 @@ describe('getRangeBounds', () => {
     it('restricts to numeric values — the ingestor writes the string `None` for missing data', async () => {
         db.current = fakeDb({ AssetInfo: [{ min: 1, max: 2 }] });
         await getRangeBounds(derived);
-        expect(pipelineOf()[0]).toEqual({ $match: { PERatio: { $type: 'number' } } });
+        expect(pipelineOf()[0]).toEqual({ $match: { ...LISTED, PERatio: { $type: 'number' } } });
     });
 
     it('indexes an array path explicitly — a dotted index resolves to nothing in an expression', async () => {
@@ -79,6 +82,7 @@ describe('getRangeBounds', () => {
         const price: RangeFilterSpec = { ...derived, key: 'price', bounds: { kind: 'latestClose' } };
         db.current = fakeDb({ AssetInfo: [{ max: 987.651 }] });
         await expect(getRangeBounds(price)).resolves.toEqual({ min: 0, max: 987.66 });
+        expect(pipelineOf()[0]).toEqual({ $match: { ...LISTED, 'TimeSeries.close': { $type: 'number' } } });
     });
 
     it.each([
@@ -116,6 +120,7 @@ describe('getEnumOptions', () => {
         db.current = fakeDb({ AssetInfo: ['Technology'] });
         await getEnumOptions(sectors);
         expect(db.current.of('AssetInfo').distinct).toHaveBeenCalledWith('Sector', {
+            ...LISTED,
             Sector: { $nin: [null, '', 'None'] },
         });
     });
@@ -158,7 +163,7 @@ describe('getDateBounds', () => {
     it('restricts to documents where the path actually holds a date', async () => {
         db.current = fakeDb({ AssetInfo: [{ min: new Date(), max: new Date() }] });
         await getDateBounds(ipo);
-        expect(pipelineOf()[0]).toEqual({ $match: { IPO: { $type: 'date' } } });
+        expect(pipelineOf()[0]).toEqual({ $match: { ...LISTED, IPO: { $type: 'date' } } });
     });
 
     it.each([
