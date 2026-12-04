@@ -37,6 +37,9 @@ const { runHiddenSymbols, runIncludedScreeners } = await import('@/services/scre
 
 const USER_ID = new ObjectId('507f1f77bcf86cd799439011');
 
+/** What every screener query starts from: a delisted asset matches no filter. */
+const LISTED = { Delisted: { $ne: true } };
+
 /** A stored screener as the collection holds it; seeded raw, so a test can store what a typed one could not. */
 const screener = (name: string, filters: Record<string, unknown> = {}): Record<string, unknown> => ({
     userId: USER_ID,
@@ -76,28 +79,31 @@ describe('the query one screener’s filters build', () => {
         return matchStage();
     };
 
-    it('returns an empty query when no filters are set', async () => {
-        await expect(queryFor({})).resolves.toEqual({});
+    it('matches only listed assets when no filters are set', async () => {
+        await expect(queryFor({})).resolves.toEqual(LISTED);
     });
 
     it('maps a range filter onto its AssetInfo path', async () => {
-        await expect(queryFor({ PE: [5, 15] })).resolves.toEqual({ PERatio: { $gt: 5, $lt: 15 } });
+        await expect(queryFor({ PE: [5, 15] })).resolves.toEqual({ ...LISTED, PERatio: { $gt: 5, $lt: 15 } });
     });
 
     it('maps a quarterly-financials filter to its array-indexed path', async () => {
         await expect(queryFor({ ROE: [0.1, 0.5] })).resolves.toEqual({
+            ...LISTED,
             'quarterlyFinancials.0.roe': { $gt: 0.1, $lt: 0.5 },
         });
     });
 
     it('maps a categorical filter with $in', async () => {
         await expect(queryFor({ Sectors: ['Technology', 'Healthcare'] })).resolves.toEqual({
+            ...LISTED,
             Sector: { $in: ['Technology', 'Healthcare'] },
         });
     });
 
     it('maps a filter to its query path, not the field name it is stored under', async () => {
         await expect(queryFor({ FundFamilies: ['Vanguard'] })).resolves.toEqual({
+            ...LISTED,
             fundFamily: { $in: ['Vanguard'] },
         });
     });
@@ -124,11 +130,14 @@ describe('the query one screener’s filters build', () => {
     });
 
     it('excludes hidden symbols', async () => {
-        await expect(queryFor({}, ['AAPL', 'MSFT'])).resolves.toEqual({ Symbol: { $nin: ['AAPL', 'MSFT'] } });
+        await expect(queryFor({}, ['AAPL', 'MSFT'])).resolves.toEqual({
+            ...LISTED,
+            Symbol: { $nin: ['AAPL', 'MSFT'] },
+        });
     });
 
     it('ignores malformed stored values rather than emitting a broken query', async () => {
-        await expect(queryFor({ PE: 'not-a-range', Sectors: [], MA50: 'nonsense' })).resolves.toEqual({});
+        await expect(queryFor({ PE: 'not-a-range', Sectors: [], MA50: 'nonsense' })).resolves.toEqual(LISTED);
     });
 });
 
@@ -183,7 +192,7 @@ describe('runIncludedScreeners', () => {
 
         await runIncludedScreeners(USER_ID, { page: 1, limit: 10, hiddenSymbols: ['AAPL'] });
 
-        expect(matchStage()).toEqual({ Symbol: { $nin: ['AAPL'] } });
+        expect(matchStage()).toEqual({ ...LISTED, Symbol: { $nin: ['AAPL'] } });
     });
 });
 
@@ -200,7 +209,7 @@ describe('runHiddenSymbols', () => {
     it('queries the hidden symbols as full rows', async () => {
         await runHiddenSymbols(USER_ID, { page: 1, limit: 10, hiddenSymbols: ['AAPL', 'MSFT'] });
 
-        expect(matchStage()).toEqual({ Symbol: { $in: ['AAPL', 'MSFT'] } });
+        expect(matchStage()).toEqual({ ...LISTED, Symbol: { $in: ['AAPL', 'MSFT'] } });
     });
 
     it('projects the columns the account asked for, and refuses anything else', async () => {
