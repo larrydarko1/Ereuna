@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
  * it with the flags it wants and asserts on what that import did.
  */
 vi.mock('dotenv/config', () => ({}));
-vi.mock('@/universe.js', () => ({ loadUniverse: () => Promise.resolve(['AAPL', 'MSFT']) }));
+vi.mock('@/ingest/index.js', () => ({ loadUniverse: () => Promise.resolve(['AAPL', 'MSFT']) }));
 
 const calls: string[] = [];
 vi.mock('@/lib/db.js', () => ({

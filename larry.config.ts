@@ -660,7 +660,7 @@ export default defineConfig({
                     label: 'worker',
                 })),
                 {
-                    module: 'ingestor/src/tiingo.ts',
+                    module: 'ingestor/src/ingest/tiingo.ts',
                     server: 'packages/shared/src/service/probes.ts',
                     label: 'ingestor',
                 },

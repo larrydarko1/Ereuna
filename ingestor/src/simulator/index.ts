@@ -13,12 +13,12 @@ import { parseArgs } from 'node:util';
 
 import { z } from 'zod';
 
+import { loadUniverse } from '@/ingest/index.js';
 import { closeDb, connectDb } from '@/lib/db.js';
 import { logger } from '@/lib/logger.js';
 import { listLastBars } from '@/simulator/market.js';
 import { buildMarket } from '@/simulator/traffic.js';
 import { SIMULATOR_PORT, startVendor } from '@/simulator/vendor.js';
-import { loadUniverse } from '@/universe.js';
 
 // The ceiling is a typo guard: 100k a second is past anything the stream cap survives
 const argsSchema = z.object({ rate: z.coerce.number().positive().max(100_000).default(20) });
