@@ -20,7 +20,7 @@ vi.mock('@/lib/cache.js', () => ({
 }));
 
 const live: { buckets: Map<string, AggregateMessage>; reads: string[] } = { buckets: new Map(), reads: [] };
-vi.mock('@/lib/last-bucket.js', () => ({
+vi.mock('@/services/market/market-live.js', () => ({
     readLastCandle: (symbol: string, timeframe: string) => {
         live.reads.push(`${symbol}:${timeframe}`);
         return Promise.resolve(live.buckets.get(symbol) ?? null);

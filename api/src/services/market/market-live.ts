@@ -1,11 +1,21 @@
 /**
- * last-bucket — the aggregator's last-published bucket per pair, read from Redis.
+ * market-live — the aggregator's buckets as they form, from Redis.
+ * Owns: reading the last bucket published per pair, the process's one pattern
+ * subscription to every bucket published, and turning a payload into a bucket.
+ * Does NOT own: who receives a bucket (the socket gateway's rooms), or bars that
+ * have reached Mongo (market-bars).
+ *
  * The aggregator keeps one key per (symbol, timeframe) beside each publish, so
  * a reader that arrives between trades has the bar as it stands. The socket
  * gateway answers a new watch with it, and the quote service prices today's
  * bar from it before the bar reaches Mongo.
+ * The subscription is one per process, never one per connected client: a
+ * thousand charts on one symbol cost one Redis message, not a thousand.
  */
+import type { Redis } from 'ioredis';
+
 import {
+    AGGREGATE_CHANNEL_PATTERN,
     AGGREGATOR_TIMEFRAMES,
     BUCKET_MS,
     isOneOf,
@@ -16,7 +26,11 @@ import {
 } from '@ereuna/shared';
 
 import { logger } from '@/lib/logger.js';
-import { getRedis } from '@/lib/redis.js';
+import { createSubscriber, getRedis } from '@/lib/redis.js';
+
+export type BucketSink = (message: AggregateMessage) => void;
+
+let subscriber: Redis | null = null;
 
 /**
  * The bucket currently being built for a pair, or null when there is none.
@@ -43,8 +57,39 @@ export async function readLastCandle(symbol: string, timeframe: AggregatorTimefr
     return age >= 0 && age < BUCKET_MS[timeframe] ? message : null;
 }
 
+/**
+ * Begin forwarding aggregated buckets to `sink`.
+ * A failure to subscribe is logged and not thrown: the API serves history from
+ * Mongo whether or not the live feed is up, and a chart that never ticks is a
+ * far smaller failure than an API that will not boot.
+ */
+export async function startMarketFeed(sink: BucketSink): Promise<void> {
+    const client = createSubscriber();
+    client.on('pmessage', (_pattern: string, _channel: string, payload: string) => {
+        const message = parseBucket(payload);
+        if (message !== null) sink(message);
+    });
+
+    try {
+        await client.psubscribe(AGGREGATE_CHANNEL_PATTERN);
+        subscriber = client;
+        logger.info({ pattern: AGGREGATE_CHANNEL_PATTERN }, 'Market feed subscribed');
+    } catch (err) {
+        logger.error({ err }, 'Market feed subscribe failed — live candles will not tick');
+        // Not quit: a client that never connected would queue it for good.
+        client.disconnect();
+    }
+}
+
+export async function stopMarketFeed(): Promise<void> {
+    if (subscriber === null) return;
+    const client = subscriber;
+    subscriber = null;
+    await client.quit();
+}
+
 /** A Redis payload as an aggregate message, or null when it is not one we can use. */
-export function parseBucket(payload: string): AggregateMessage | null {
+function parseBucket(payload: string): AggregateMessage | null {
     let parsed: unknown;
     try {
         parsed = JSON.parse(payload);

@@ -9,7 +9,7 @@ import type { OhlcvDoc, Quote } from '@ereuna/shared';
 import { marketKey, withCache } from '@/lib/cache.js';
 import { sha256 } from '@/lib/crypto.js';
 import { getDb } from '@/lib/db.js';
-import { readLastCandle } from '@/lib/last-bucket.js';
+import { readLastCandle } from '@/services/market/market-live.js';
 
 /** A daily close as the quote reads it; the timestamp is the bar's UTC day, as an ISO string. */
 type Bar = { close: number; timestamp: string };

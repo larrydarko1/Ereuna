@@ -95,3 +95,24 @@ describe('closeRedis', () => {
         expect(built).toEqual([]);
     });
 });
+
+describe('createSubscriber', () => {
+    it('opens its own connection on every call, apart from the shared client', () => {
+        const shared = redis.getRedis();
+        const subscriber = redis.createSubscriber();
+        expect(subscriber).not.toBe(shared);
+        expect(redis.createSubscriber()).not.toBe(subscriber);
+        expect(built).toHaveLength(3);
+    });
+
+    it('waits for Redis rather than failing a subscribe', () => {
+        redis.createSubscriber();
+        expect(built[0]?.options).toMatchObject({ host: config.redis.host, maxRetriesPerRequest: null });
+    });
+
+    it('logs a connection error rather than letting it reach the process', () => {
+        redis.createSubscriber();
+        built[0]?.handlers.get('error')?.(new Error('reset by peer'));
+        expect(logged.errors).toHaveLength(1);
+    });
+});
