@@ -17,10 +17,10 @@ import { Gauge } from 'prom-client';
 
 import { AGGREGATOR_TIMEFRAMES, type AggregateMessage, type AggregatorTimeframe } from '@ereuna/shared';
 
-import { bucketEnd, bucketStart } from '@/utils/buckets.js';
 import { publishCandle } from '@/aggregate/publisher.js';
 import { enqueue, type CandleDoc } from '@/aggregate/writer.js';
 import { config } from '@/lib/config.js';
+import { bucketEnd, bucketStart } from '@/utils/buckets.js';
 
 type OpenBucket = {
     start: number;
