@@ -18,8 +18,8 @@ const state: { watchlist: WithId<WatchlistDoc> | null; exchange: string | Error;
 vi.mock('@/services/market/index.js', () => ({
     assetExchange: () =>
         state.exchange instanceof Error ? Promise.reject(state.exchange) : Promise.resolve(state.exchange),
+    quotes: () => Promise.resolve(state.quotes),
 }));
-vi.mock('@/services/market/market-quotes.js', () => ({ quotes: () => Promise.resolve(state.quotes) }));
 vi.mock('@/services/watchlist/watchlist-crud.js', () => ({
     getWatchlist: () => {
         if (state.watchlist === null) return Promise.reject(new AppError(404, 'WATCHLIST_NOT_FOUND', 'not found'));

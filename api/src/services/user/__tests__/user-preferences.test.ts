@@ -11,7 +11,7 @@ const db: { current: DbStub } = { current: fakeDb() };
 vi.mock('@/lib/db.js', () => ({ getDb: () => db.current }));
 
 const cache: { invalidated: string[] } = { invalidated: [] };
-vi.mock('@/services/screener/screener-crud.js', () => ({
+vi.mock('@/services/screener/index.js', () => ({
     invalidateResults: (userId: { toHexString: () => string }) => {
         cache.invalidated.push(userId.toHexString());
         return Promise.resolve();

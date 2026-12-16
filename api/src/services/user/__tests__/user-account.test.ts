@@ -19,7 +19,7 @@ vi.mock('@/lib/cache.js', () => ({
         return Promise.resolve();
     },
 }));
-vi.mock('@/services/auth/auth-tokens.js', () => ({
+vi.mock('@/services/auth/index.js', () => ({
     revokeAllUserTokens: (userId: ObjectId) => {
         calls.revoked.push(userId.toHexString());
         return Promise.resolve();

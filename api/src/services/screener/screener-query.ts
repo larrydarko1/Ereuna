@@ -31,7 +31,7 @@ import {
 
 import { userKey, withCache } from '@/lib/cache.js';
 import { getDb } from '@/lib/db.js';
-import { quotes } from '@/services/market/market-quotes.js';
+import { quotes } from '@/services/market/index.js';
 import { getScreener } from '@/services/screener/screener-crud.js';
 
 /** One branch of the combined query, tagged with the screener that produced it. */

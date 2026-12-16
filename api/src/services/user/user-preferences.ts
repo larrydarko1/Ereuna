@@ -10,7 +10,7 @@ import type { Preferences, UserDoc } from '@ereuna/shared';
 
 import { AppError } from '@/lib/app-error.js';
 import { getDb } from '@/lib/db.js';
-import { invalidateResults } from '@/services/screener/screener-crud.js';
+import { invalidateResults } from '@/services/screener/index.js';
 
 /**
  * A patch as a validated request body arrives: Zod writes every optional key,

@@ -24,7 +24,7 @@ import { AppError } from '@/lib/app-error.js';
 import { invalidatePrefix } from '@/lib/cache.js';
 import { config } from '@/lib/config.js';
 import { getDb } from '@/lib/db.js';
-import { revokeAllUserTokens, toSessionUser } from '@/services/auth/auth-tokens.js';
+import { revokeAllUserTokens, toSessionUser } from '@/services/auth/index.js';
 
 export async function getAccount(userId: ObjectId): Promise<SessionUser> {
     return toSessionUser(await getUser(userId));

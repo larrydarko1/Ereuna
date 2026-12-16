@@ -26,7 +26,7 @@ const db: { current: DbStub } = { current: fakeDb() };
 vi.mock('@/lib/db.js', () => ({ getDb: () => db.current }));
 
 const latest: { bySymbol: Map<string, Quote>; asked: string[][] } = { bySymbol: new Map(), asked: [] };
-vi.mock('@/services/market/market-quotes.js', () => ({
+vi.mock('@/services/market/index.js', () => ({
     quotes: (symbols: readonly string[]) => {
         latest.asked.push([...symbols]);
         return Promise.resolve(symbols.flatMap((symbol) => latest.bySymbol.get(symbol) ?? []));
