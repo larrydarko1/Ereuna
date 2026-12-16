@@ -1,10 +1,10 @@
 /**
- * market-overview — the ingestor's singleton documents and the reference index.
- * Everything here is written by the Python ingestor and only read by the API,
- * so all of it is cached hard.
+ * market-overview — the nightly run's singleton documents and the reference index.
+ * Everything here is written by the worker and only read by the API, so all of
+ * it is cached hard.
  * The market summary is translated into the MarketOverview contract before it
  * leaves (utils/market-overview.ts) rather than passed through. Passing the
- * raw document through only moved the ingestor's vocabulary into the browser,
+ * raw document through only moved the worker's vocabulary into the browser,
  * where a renamed field showed up as a blank panel instead of a failing test.
  * The holiday calendar and the statements are reshaped the same way: a stored
  * document carries its `_id` and whatever else its writer put beside the figures,
