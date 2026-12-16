@@ -14,7 +14,7 @@ export const createScreenerBody = z.object({ name: resourceNameField });
 export const updateScreenerBody = z
     .object({ name: resourceNameField, include: z.boolean() })
     .partial()
-    .refine((body) => Object.keys(body).length > 0, { message: 'name or include is required' });
+    .refine((body) => Object.keys(body).length > 0, { error: 'name or include is required' });
 
 /**
  * PUT /screeners/:name/filters/:filter — one body for every filter kind,
