@@ -8,7 +8,7 @@
  *
  * Owns: the summary, the live valuation's arithmetic, the export.
  * Does NOT own: replaying the log (services/portfolio/portfolio-rebuild.ts),
- * pushing a valuation to a socket (gateway/portfolio-watch.ts).
+ * pushing a valuation to a socket (gateway/portfolio-valuation.ts).
  */
 import { ObjectId } from 'mongodb';
 
