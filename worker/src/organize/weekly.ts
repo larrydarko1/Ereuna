@@ -3,7 +3,7 @@ import type { Document } from 'mongodb';
 
 import type { OhlcvDoc } from '@ereuna/shared';
 
-import { bucketStart } from '@/aggregate/buckets.js';
+import { bucketStart } from '@/utils/buckets.js';
 import { replaceBars } from '@/lib/candle-store.js';
 import { config } from '@/lib/config.js';
 import { getDb } from '@/lib/db.js';

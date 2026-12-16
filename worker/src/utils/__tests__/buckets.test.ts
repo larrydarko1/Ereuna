@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bucketEnd, bucketStart } from '@/aggregate/buckets.js';
+import { bucketEnd, bucketStart } from '@/utils/buckets.js';
 
 const at = (iso: string): number => Date.parse(iso);
 const iso = (ms: number): string => new Date(ms).toISOString();

@@ -11,7 +11,7 @@
  */
 import { isMarketHours, sessionClose } from '@ereuna/shared';
 
-import { bucketStart } from '@/aggregate/buckets.js';
+import { bucketStart } from '@/utils/buckets.js';
 import { closeSession, openBucketCount, seedWeekly, sweep } from '@/aggregate/builder.js';
 import { flush, pendingWrites, type CandleDoc } from '@/aggregate/writer.js';
 import { config } from '@/lib/config.js';

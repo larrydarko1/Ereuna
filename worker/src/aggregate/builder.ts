@@ -3,7 +3,7 @@
  * One open bucket per (timeframe, symbol) is held in memory, updated by every
  * trade that falls inside it, and finalised when its end passes. All seven
  * timeframes run the same code path — the only thing that differs between a
- * one-minute bar and a weekly one is where `buckets.ts` puts the boundary.
+ * one-minute bar and a weekly one is where `utils/buckets.ts` puts the boundary.
  * A closed bucket is swept on a timer rather than on the next trade for the
  * same symbol. A thinly traded name might not print again for an hour, and
  * closing its bar only when it does would leave the last candle of the day
@@ -17,7 +17,7 @@ import { Gauge } from 'prom-client';
 
 import { AGGREGATOR_TIMEFRAMES, type AggregateMessage, type AggregatorTimeframe } from '@ereuna/shared';
 
-import { bucketEnd, bucketStart } from '@/aggregate/buckets.js';
+import { bucketEnd, bucketStart } from '@/utils/buckets.js';
 import { publishCandle } from '@/aggregate/publisher.js';
 import { enqueue, type CandleDoc } from '@/aggregate/writer.js';
 import { config } from '@/lib/config.js';
