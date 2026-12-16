@@ -1,5 +1,9 @@
 /**
  * market-overview — the nightly run's singleton documents and the reference index.
+ * Owns: the market summary, the holiday calendar and a symbol's statements.
+ * Does NOT own: one asset's reference data (market-assets.ts) or its prices
+ * (market-quotes.ts).
+ *
  * Everything here is written by the worker and only read by the API, so all of
  * it is cached hard.
  * The market summary is translated into the MarketOverview contract before it

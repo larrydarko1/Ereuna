@@ -1,4 +1,10 @@
-/** auth-tokens — registration, login, and the refresh-token rotation lifecycle. */
+/**
+ * auth-tokens — registration, login, and the refresh-token rotation lifecycle.
+ * Owns: creating an account, checking a password, signing access tokens, and
+ * issuing, rotating and revoking refresh tokens.
+ * Does NOT own: two-factor (auth-totp.ts), recovery codes (auth-recovery.ts) or
+ * the per-account login throttle (login-throttle.ts).
+ */
 import crypto from 'crypto';
 
 import argon2 from 'argon2';

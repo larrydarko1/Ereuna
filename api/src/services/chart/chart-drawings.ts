@@ -1,4 +1,8 @@
-/** chart-drawings — the annotations saved against one (symbol, timeframe) chart. */
+/**
+ * chart-drawings — the annotations saved against one (symbol, timeframe) chart.
+ * Owns: reading, replacing and clearing a user's drawings on a chart.
+ * Does NOT own: the chart's data (chart-data.ts).
+ */
 import { ObjectId, type Collection } from 'mongodb';
 
 import type { ChartDrawingDoc, ChartDrawings, ChartTimeframe } from '@ereuna/shared';

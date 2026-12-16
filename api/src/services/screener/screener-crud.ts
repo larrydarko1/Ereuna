@@ -1,4 +1,10 @@
-/** screener-crud — create, rename, delete, list, and toggle a saved screener. */
+/**
+ * screener-crud — create, rename, delete, list, and toggle a saved screener.
+ * Owns: the screener documents, and dropping a user's cached results when one
+ * changes.
+ * Does NOT own: a screener's filters (screener-filters.ts), their bounds
+ * (screener-bounds.ts) or running it (screener-query.ts).
+ */
 import { ObjectId, type WithId } from 'mongodb';
 
 import type { ScreenerDoc, ScreenerSummary } from '@ereuna/shared';

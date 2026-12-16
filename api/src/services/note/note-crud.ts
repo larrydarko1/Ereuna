@@ -1,5 +1,8 @@
 /**
  * note-crud — a user's research notes on a symbol.
+ * Owns: listing, writing and deleting notes, every query scoped to its owner.
+ * Does NOT own: whether the symbol exists (services/market).
+ *
  * Notes are per user and per symbol, and nothing else reads them, so this is a
  * plain owned-document CRUD: every query carries `userId`, which is what makes
  * one user's notes unreachable from another's session regardless of the id in

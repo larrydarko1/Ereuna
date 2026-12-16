@@ -1,5 +1,10 @@
 /**
  * auth-recovery — single-use recovery codes.
+ * Owns: generating and hashing a set of codes, signing in with one, and
+ * counting what is left.
+ * Does NOT own: deciding when a set may be issued (auth-totp.ts), or the
+ * session a code opens (auth-tokens.ts).
+ *
  * Ereuna accounts carry no email address, so there is no "email me a reset
  * link" path: recovery codes are the only way back into an account whose
  * authenticator or password is lost. That makes them a credential in their own

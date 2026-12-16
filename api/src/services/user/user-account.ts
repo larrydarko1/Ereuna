@@ -1,5 +1,9 @@
 /**
  * user-account — password, username, and account deletion.
+ * Owns: reading the account, changing its password or username, and deleting it.
+ * Does NOT own: sessions and their revocation (services/auth), or the interface
+ * preferences on the same document (user-preferences.ts).
+ *
  * Two ways to set a password: `changePassword`, which re-authenticates with
  * the current one, and `setPasswordAfterRecovery`, which cannot — a recovery
  * login happens precisely because the password is gone. The second is allowed

@@ -1,5 +1,9 @@
 /**
  * portfolio-trades — the write path for the trade log.
+ * Owns: listing, adding, editing, deleting and replacing trades.
+ * Does NOT own: replaying the log (portfolio-rebuild.ts) or the transaction a
+ * write runs in (portfolio-write.ts).
+ *
  * Every mutation follows the same three steps: build the candidate log, replay
  * it to prove it still makes sense, then write and rebuild. Validating the
  * candidate rather than the current balance is what makes back-dating correct —

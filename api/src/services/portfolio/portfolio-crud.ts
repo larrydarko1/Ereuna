@@ -1,9 +1,14 @@
 /**
  * portfolio-crud — the portfolio slot itself: base value, leverage, commission,
- * benchmarks and deletion. Nothing here writes a trade, and the log is deleted
- * only with its slot; everything that
- * changes what the log *means* ends in a rebuild, because a portfolio's stored
- * numbers are only ever a replay of its trades under the current settings.
+ * benchmarks and deletion.
+ * Owns: listing slots, changing their settings, and deleting one with its log.
+ * Does NOT own: the trades (portfolio-trades.ts), the replay after a change
+ * (portfolio-rebuild.ts) or the transaction (portfolio-write.ts).
+ *
+ * Nothing here writes a trade, and the log is deleted only with its slot.
+ * Everything that changes what the log *means* ends in a rebuild, because a
+ * portfolio's stored numbers are only ever a replay of its trades under the
+ * current settings.
  */
 import { ObjectId, type ClientSession, type Collection, type WithId } from 'mongodb';
 

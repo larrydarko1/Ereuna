@@ -1,6 +1,9 @@
 /**
  * market-quotes — latest and previous closes: the daily bar collection, with
  * today's bar taken from the aggregator while the stored copy has yet to land.
+ * Owns: a symbol's latest close, the one before it, and the change between them.
+ * Does NOT own: the forming bar itself (market-live.ts) or bar series
+ * (market-bars.ts).
  */
 import { z } from 'zod';
 

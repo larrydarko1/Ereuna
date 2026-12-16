@@ -1,4 +1,8 @@
-/** watchlist-crud — create, rename, delete, list and reorder a user's watchlists. */
+/**
+ * watchlist-crud — create, rename, delete, list and reorder a user's watchlists.
+ * Owns: the watchlist documents and their order.
+ * Does NOT own: the symbols inside one (watchlist-tickers.ts).
+ */
 import { ObjectId, type Collection, type WithId } from 'mongodb';
 
 import type { WatchlistDoc, WatchlistSummary } from '@ereuna/shared';

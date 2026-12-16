@@ -1,4 +1,10 @@
-/** watchlist-tickers — the symbols inside one watchlist, and their quotes. */
+/**
+ * watchlist-tickers — the symbols inside one watchlist, and their quotes.
+ * Owns: adding, removing and ordering a watchlist's symbols, and listing them
+ * with their quotes.
+ * Does NOT own: the watchlist itself (watchlist-crud.ts) or the quotes
+ * (services/market).
+ */
 import { ObjectId, type Collection } from 'mongodb';
 
 import type { WatchlistDoc, WatchlistEntry, WatchlistRow } from '@ereuna/shared';
