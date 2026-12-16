@@ -1,8 +1,8 @@
 /** Technical trading signals for one symbol. */
-import { numeric } from '@ereuna/shared';
+import { numeric, smaSeries } from '@ereuna/shared';
 
 import type { Series } from '@/organize/bars.js';
-import { macd, rsi, sma } from '@/utils/indicators.js';
+import { latestSma, macd, rsi } from '@/utils/indicators.js';
 
 type Signal = {
     date: string; // ISO date of the bar that triggered it, not of the run
@@ -73,8 +73,8 @@ export function generateSignals(series: Series): Signal[] {
         }
     }
 
-    const fast = rollingMean(closes, 50);
-    const slow = rollingMean(closes, 200);
+    const fast = smaSeries(closes, 50);
+    const slow = smaSeries(closes, 200);
     const crossed = crossing(fast, slow);
     if (crossed === 'up') {
         emit('BUY', 'Golden_Cross', gap(fast, slow, 2), '50-day moving average crossed above the 200-day');
@@ -123,25 +123,6 @@ function gap(fast: readonly (number | null)[], slow: readonly (number | null)[],
 }
 
 /**
- * A moving average at every point in the series, null until there is a full
- * window. A running sum rather than a mean per point: only the last two values
- * are read, but computing them still requires walking the series, and doing
- * that quadratically over the whole universe is minutes of the run.
- */
-function rollingMean(values: readonly number[], period: number): (number | null)[] {
-    const out: (number | null)[] = [];
-    let sum = 0;
-
-    for (let index = 0; index < values.length; index += 1) {
-        sum += values[index] ?? 0;
-        if (index >= period) sum -= values[index - period] ?? 0;
-        out.push(index + 1 < period ? null : sum / period);
-    }
-
-    return out;
-}
-
-/**
  * Whether the latest bar's volume stands out against the preceding twenty.
  * The average deliberately excludes the current bar — comparing a value with
  * an average that contains it is how a spike hides itself.
@@ -150,7 +131,7 @@ function isVolumeSpike(volumes: readonly number[]): boolean {
     if (volumes.length < VOLUME_SPIKE_LOOKBACK + 1) return false;
 
     const current = volumes[volumes.length - 1];
-    const baseline = sma(volumes.slice(0, volumes.length - 1), VOLUME_SPIKE_LOOKBACK);
+    const baseline = latestSma(volumes.slice(0, volumes.length - 1), VOLUME_SPIKE_LOOKBACK);
     return current !== undefined && baseline !== null && baseline > 0 && current > baseline * VOLUME_SPIKE_MULTIPLE;
 }
 

@@ -3,6 +3,7 @@
  * Every function here takes a series in ASCENDING time order — oldest first,
  * newest last — and every caller sorts that way.
  */
+import { emaSeries, smaSeries } from '@ereuna/shared';
 
 type MacdOptions = {
     fast?: number;
@@ -17,10 +18,9 @@ type MacdSeries = {
 
 export const MIN_CAGR_YEARS = 0.25;
 
-export function sma(values: readonly number[], period: number): number | null {
-    if (period <= 0 || values.length < period) return null;
-    const window = values.slice(values.length - period);
-    return window.reduce((sum, value) => sum + value, 0) / period;
+/** The latest simple moving average, or null when there is no full window. */
+export function latestSma(values: readonly number[], period: number): number | null {
+    return smaSeries(values, period).at(-1) ?? null;
 }
 
 /**
@@ -62,24 +62,23 @@ export function rsi(closes: readonly number[], period = 14): number | null {
 }
 
 /**
- * The MACD line and its signal, both index-aligned with `closes`.
+ * The MACD line and its signal, both ending on the last close.
  * The minimum is not `slow` bars but enough of them for the EMA warmup to have
- * burned off. `ema` seeds on the first close, and that seed still carries
- * `(1 - 2 / (period + 1)) ** n` of the weight n bars later — at exactly `slow`
- * bars it is a seventh of a 26-period average, so a crossover there says more
- * about where the series happened to start than about the market. The old guard
- * let that through; no caller passes a series that short today, which is the
- * only reason it never produced a wrong signal.
+ * burned off. `emaSeries` starts from the average of its first window, and that
+ * start still carries `(1 - 2 / (period + 1)) ** n` of the weight n bars later,
+ * so a crossover soon after it says more about where the series happened to
+ * begin than about the market.
  */
 export function macd(closes: readonly number[], options: MacdOptions = {}): MacdSeries | null {
     const { fast = 12, slow = 26, signalPeriod = 9 } = options;
     if (closes.length < warmupBars(slow) + signalPeriod) return null;
 
-    const fastEma = ema(closes, fast);
-    const slowEma = ema(closes, slow);
-    const line = fastEma.map((value, index) => value - (slowEma[index] ?? 0));
+    const fastEma = emaSeries(closes, fast);
+    const slowEma = emaSeries(closes, slow);
+    // The fast leg has `slow - fast` more points; both end on the last close.
+    const line = slowEma.map((value, index) => (fastEma[index + slow - fast] ?? 0) - value);
 
-    return { macd: line, signal: ema(line, signalPeriod) };
+    return { macd: line, signal: emaSeries(line, signalPeriod) };
 }
 
 export function averageDailyVolatility(closes: readonly number[], period: number): number | null {
@@ -136,26 +135,6 @@ export function round(value: number | null, places: number): number | null {
     return Math.round(value * factor) / factor;
 }
 
-/** Bars until an EMA seeded on its first value carries under 1% of the weight. */
-/**
- * The exponential average of `values`, index-aligned with them.
- * Seeded on the first value rather than on an SMA of the first `period`, which
- * is why `macd` refuses a series until that seed's weight has burned off.
- */
-function ema(values: readonly number[], period: number): number[] {
-    if (values.length === 0 || period <= 0) return [];
-    const multiplier = 2 / (period + 1);
-    const out: number[] = [values[0] ?? 0];
-
-    for (let index = 1; index < values.length; index += 1) {
-        const value = values[index] ?? 0;
-        const previous = out[index - 1] ?? 0;
-        out.push(value * multiplier + previous * (1 - multiplier));
-    }
-
-    return out;
-}
-
 function standardDeviation(values: readonly number[]): number | null {
     if (values.length === 0) return null;
     const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -163,6 +142,7 @@ function standardDeviation(values: readonly number[]): number | null {
     return Math.sqrt(variance);
 }
 
+/** Bars until an EMA's starting value carries under 1% of the weight. */
 function warmupBars(period: number): number {
     return Math.ceil(Math.log(0.01) / Math.log(1 - 2 / (period + 1)));
 }

@@ -21,6 +21,13 @@ here marks a point in development, and its date is the day the number was set.
   Tiingo key without the Fundamentals add-on. Without it every stock's request was refused
   and still counted against the hourly allowance.
 
+### Changed
+
+- The screener's MACD signals use the same exponential moving average as the chart's
+  EMA overlay, started from the average of the first period. The screener used to start
+  it from the first close, so the two could disagree on the same symbol; on a long price
+  history the readings barely move.
+
 ### Fixed
 
 - Search puts a stock ahead of an equally good ETF, fund or crypto match, as it was
