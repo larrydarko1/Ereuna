@@ -33,6 +33,9 @@ here marks a point in development, and its date is the day the number was set.
 - The MongoDB driver is 7.10.1. Older versions could follow a forged DNS answer to a
   database outside the expected domain, and after a timed-out query could hand one
   request another's reply.
+- vue-i18n is 11.5.2. Older versions could let HTML through their sanitizer and build
+  an unbounded locale fallback chain. Ereuna renders no translated HTML, so the first
+  never reached it.
 
 ## [2026.12.0] - 2026-12-02
 
