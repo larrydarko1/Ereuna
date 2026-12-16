@@ -28,6 +28,12 @@ here marks a point in development, and its date is the day the number was set.
 - The screener no longer lists delisted assets, and its filter ranges and options come
   from listed assets only.
 
+### Security
+
+- The MongoDB driver is 7.10.1. Older versions could follow a forged DNS answer to a
+  database outside the expected domain, and after a timed-out query could hand one
+  request another's reply.
+
 ## [2026.12.0] - 2026-12-02
 
 ### Upgrading

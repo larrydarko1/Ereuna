@@ -80,11 +80,15 @@ describe('connectDb', () => {
         for (const collection of new Set(applied)) expect(state.db.of(collection).createIndex).toHaveBeenCalled();
     });
 
-    it('passes an empty options object for an index that declares none', async () => {
+    it('passes no index or command options for an index that declares none', async () => {
         await db.connectDb();
         const bare = INDEXES.find((spec) => spec.options === undefined);
         expect(bare).toBeDefined();
-        expect(state.db.of(bare?.collection ?? '').createIndex).toHaveBeenCalledWith(expect.anything(), {});
+        expect(state.db.of(bare?.collection ?? '').createIndex).toHaveBeenCalledWith(
+            expect.anything(),
+            undefined,
+            undefined,
+        );
     });
 
     it('rejects rather than binding a port with no database behind it', async () => {
