@@ -6,7 +6,7 @@
  * or the quote itself (services/market/market-quotes.ts).
  */
 import type { Document, Filter, WithId } from 'mongodb';
-import { type ObjectId } from 'mongodb';
+import { ObjectId } from 'mongodb';
 
 import {
     DATE_FILTERS,
@@ -60,7 +60,7 @@ const BASE_PROJECTION = {
 } as const;
 
 export async function runScreener(
-    userId: ObjectId,
+    userId: string,
     screenerName: string,
     options: { page: number; limit: number; columns?: string[]; hiddenSymbols?: string[] },
 ): Promise<ScreenerResultPage> {
@@ -68,7 +68,7 @@ export async function runScreener(
     const { page, limit, columns = [], hiddenSymbols = [] } = options;
 
     const result = await withCache(
-        userKey(userId.toHexString(), 'screener', screener._id.toHexString(), String(page), String(limit)),
+        userKey(userId, 'screener', screener._id.toHexString(), String(page), String(limit)),
         screenerResultPageSchema,
         () => executeQuery(buildQuery(screener.filters, hiddenSymbols), { page, limit, columns }),
         { dataType: 'price' },
@@ -78,17 +78,21 @@ export async function runScreener(
 
 /** Run every screener the user has switched on, as one query. */
 export async function runIncludedScreeners(
-    userId: ObjectId,
+    userId: string,
     options: { page: number; limit: number; columns?: string[]; hiddenSymbols?: string[] },
 ): Promise<ScreenerResultPage> {
+    const userObjectId = new ObjectId(userId);
     const { page, limit, columns = [], hiddenSymbols = [] } = options;
 
-    const screeners = await getDb().collection<ScreenerDoc>('Screeners').find({ userId, include: true }).toArray();
+    const screeners = await getDb()
+        .collection<ScreenerDoc>('Screeners')
+        .find({ userId: userObjectId, include: true })
+        .toArray();
 
     if (screeners.length === 0) return { items: [], total: 0, page, pages: 0 };
 
     const result = await withCache(
-        userKey(userId.toHexString(), 'screener', 'combined', String(page), String(limit)),
+        userKey(userId, 'screener', 'combined', String(page), String(limit)),
         screenerResultPageSchema,
         () => executeCombined(screeners, { page, limit, columns, hiddenSymbols }),
         { dataType: 'price' },
@@ -103,14 +107,14 @@ export async function runIncludedScreeners(
  * column of symbols with nothing beside them cannot answer that.
  */
 export async function runHiddenSymbols(
-    userId: ObjectId,
+    userId: string,
     options: { page: number; limit: number; columns?: string[]; hiddenSymbols?: string[] },
 ): Promise<ScreenerResultPage> {
     const { page, limit, columns = [], hiddenSymbols = [] } = options;
     if (hiddenSymbols.length === 0) return { items: [], total: 0, page, pages: 0 };
 
     const result = await withCache(
-        userKey(userId.toHexString(), 'screener', 'hidden', String(page), String(limit)),
+        userKey(userId, 'screener', 'hidden', String(page), String(limit)),
         screenerResultPageSchema,
         () => executeQuery({ Delisted: { $ne: true }, Symbol: { $in: hiddenSymbols } }, { page, limit, columns }),
         { dataType: 'price' },

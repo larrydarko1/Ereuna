@@ -1,5 +1,5 @@
 /** chart-drawings — the annotations saved against one (symbol, timeframe) chart. */
-import type { Collection, ObjectId } from 'mongodb';
+import { ObjectId, type Collection } from 'mongodb';
 
 import type { ChartDrawingDoc, ChartDrawings, ChartTimeframe } from '@ereuna/shared';
 import { DRAWING_KINDS } from '@ereuna/shared';
@@ -14,17 +14,19 @@ const EMPTY_DRAWINGS: ChartDrawings = {
     priceLevels: [],
 };
 
-export async function getDrawings(userId: ObjectId, symbol: string, timeframe: ChartTimeframe): Promise<ChartDrawings> {
-    const doc = await collection().findOne({ userId, symbol, timeframe });
+export async function getDrawings(userId: string, symbol: string, timeframe: ChartTimeframe): Promise<ChartDrawings> {
+    const userObjectId = new ObjectId(userId);
+    const doc = await collection().findOne({ userId: userObjectId, symbol, timeframe });
     return doc?.drawings ?? EMPTY_DRAWINGS;
 }
 
 export async function saveDrawings(
-    userId: ObjectId,
+    userId: string,
     symbol: string,
     timeframe: ChartTimeframe,
     drawings: ChartDrawings,
 ): Promise<ChartDrawings> {
+    const userObjectId = new ObjectId(userId);
     if (DRAWING_KINDS.every((kind) => drawings[kind].length === 0)) {
         await clearDrawings(userId, symbol, timeframe);
         return EMPTY_DRAWINGS;
@@ -32,8 +34,11 @@ export async function saveDrawings(
 
     const now = new Date();
     await collection().updateOne(
-        { userId, symbol, timeframe },
-        { $set: { drawings, updatedAt: now }, $setOnInsert: { userId, symbol, timeframe, createdAt: now } },
+        { userId: userObjectId, symbol, timeframe },
+        {
+            $set: { drawings, updatedAt: now },
+            $setOnInsert: { userId: userObjectId, symbol, timeframe, createdAt: now },
+        },
         { upsert: true },
     );
 
@@ -41,8 +46,9 @@ export async function saveDrawings(
 }
 
 /** Idempotent: clearing a chart that has nothing saved is a no-op, not a 404. */
-export async function clearDrawings(userId: ObjectId, symbol: string, timeframe: ChartTimeframe): Promise<void> {
-    await collection().deleteOne({ userId, symbol, timeframe });
+export async function clearDrawings(userId: string, symbol: string, timeframe: ChartTimeframe): Promise<void> {
+    const userObjectId = new ObjectId(userId);
+    await collection().deleteOne({ userId: userObjectId, symbol, timeframe });
 }
 
 function collection(): Collection<ChartDrawingDoc> {

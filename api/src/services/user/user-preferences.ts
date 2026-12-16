@@ -4,7 +4,7 @@
  * panel layouts, and the screener column selection.
  * Does NOT own: credentials or two-factor state (user-account.ts).
  */
-import { type ObjectId } from 'mongodb';
+import { ObjectId } from 'mongodb';
 
 import type { Preferences, UserDoc } from '@ereuna/shared';
 
@@ -33,9 +33,10 @@ const PREFERENCE_FIELDS = [
 
 const PROJECTION = Object.fromEntries(PREFERENCE_FIELDS.map((field) => [field, 1]));
 
-export async function getPreferences(userId: ObjectId): Promise<Preferences> {
-    const user = await getDb().collection<UserDoc>('Users').findOne({ _id: userId }, { projection: PROJECTION });
-    if (user === null) throw new AppError(404, 'USER_NOT_FOUND', `user ${userId.toHexString()} not found`);
+export async function getPreferences(userId: string): Promise<Preferences> {
+    const userObjectId = new ObjectId(userId);
+    const user = await getDb().collection<UserDoc>('Users').findOne({ _id: userObjectId }, { projection: PROJECTION });
+    if (user === null) throw new AppError(404, 'USER_NOT_FOUND', `user ${userId} not found`);
 
     return {
         language: user.language,
@@ -48,28 +49,30 @@ export async function getPreferences(userId: ObjectId): Promise<Preferences> {
     };
 }
 
-export async function updatePreferences(userId: ObjectId, patch: PreferencesPatch): Promise<Preferences> {
+export async function updatePreferences(userId: string, patch: PreferencesPatch): Promise<Preferences> {
+    const userObjectId = new ObjectId(userId);
     const update: Record<string, unknown> = { updatedAt: new Date() };
     for (const field of PREFERENCE_FIELDS) {
         if (patch[field] !== undefined) update[field] = patch[field];
     }
 
-    const result = await getDb().collection<UserDoc>('Users').updateOne({ _id: userId }, { $set: update });
-    if (result.matchedCount === 0) throw new AppError(404, 'USER_NOT_FOUND', `user ${userId.toHexString()} not found`);
+    const result = await getDb().collection<UserDoc>('Users').updateOne({ _id: userObjectId }, { $set: update });
+    if (result.matchedCount === 0) throw new AppError(404, 'USER_NOT_FOUND', `user ${userId} not found`);
 
     // The column selection is part of the screener's projection, so a cached
     // page written before the change is missing the columns just asked for.
-    if (patch.screenerColumns !== undefined) await invalidateResults(userId);
+    if (patch.screenerColumns !== undefined) await invalidateResults(userObjectId);
 
     return getPreferences(userId);
 }
 
 /** Hide a symbol from screener results. Idempotent — `$addToSet` never duplicates. */
-export async function hideSymbol(userId: ObjectId, symbol: string): Promise<string[]> {
+export async function hideSymbol(userId: string, symbol: string): Promise<string[]> {
+    const userObjectId = new ObjectId(userId);
     await getDb()
         .collection<UserDoc>('Users')
-        .updateOne({ _id: userId }, { $addToSet: { hiddenSymbols: symbol }, $set: { updatedAt: new Date() } });
-    await invalidateResults(userId);
+        .updateOne({ _id: userObjectId }, { $addToSet: { hiddenSymbols: symbol }, $set: { updatedAt: new Date() } });
+    await invalidateResults(userObjectId);
     return (await getPreferences(userId)).hiddenSymbols;
 }
 
@@ -79,10 +82,11 @@ export async function hideSymbol(userId: ObjectId, symbol: string): Promise<stri
  * input to every screener query, so leaving them would answer the next request
  * with the set that was cached before the symbol moved.
  */
-export async function unhideSymbol(userId: ObjectId, symbol: string): Promise<string[]> {
+export async function unhideSymbol(userId: string, symbol: string): Promise<string[]> {
+    const userObjectId = new ObjectId(userId);
     await getDb()
         .collection<UserDoc>('Users')
-        .updateOne({ _id: userId }, { $pull: { hiddenSymbols: symbol }, $set: { updatedAt: new Date() } });
-    await invalidateResults(userId);
+        .updateOne({ _id: userObjectId }, { $pull: { hiddenSymbols: symbol }, $set: { updatedAt: new Date() } });
+    await invalidateResults(userObjectId);
     return (await getPreferences(userId)).hiddenSymbols;
 }

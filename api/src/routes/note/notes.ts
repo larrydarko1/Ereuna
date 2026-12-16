@@ -6,7 +6,6 @@
  * DELETE /api/notes/:id       — remove a note
  */
 import { Router } from 'express';
-import { ObjectId } from 'mongodb';
 
 import { createNoteBody, idParam, notePageSchema, noteRowSchema, notesQuery, updateNoteBody } from '@ereuna/shared';
 
@@ -41,7 +40,7 @@ router.post(
 router.patch(
     '/:id',
     ...validated({ params: idParam, body: updateNoteBody }, async (req, res): Promise<void> => {
-        const note = await noteService.updateNote(authedUserId(req), new ObjectId(req.params.id), req.body.message);
+        const note = await noteService.updateNote(authedUserId(req), req.params.id, req.body.message);
         send(res, noteRowSchema, note);
     }),
 );
@@ -49,7 +48,7 @@ router.patch(
 router.delete(
     '/:id',
     ...validated({ params: idParam }, async (req, res): Promise<void> => {
-        await noteService.deleteNote(authedUserId(req), new ObjectId(req.params.id));
+        await noteService.deleteNote(authedUserId(req), req.params.id);
         res.status(204).end();
     }),
 );

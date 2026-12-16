@@ -1,5 +1,5 @@
 /** watchlist-tickers — the symbols inside one watchlist, and their quotes. */
-import type { Collection, ObjectId } from 'mongodb';
+import { ObjectId, type Collection } from 'mongodb';
 
 import type { WatchlistDoc, WatchlistEntry, WatchlistRow } from '@ereuna/shared';
 
@@ -15,11 +15,9 @@ import { getWatchlist } from '@/services/watchlist/watchlist-crud.js';
  * being dropped — a symbol the ingestor has not reached should still be visible
  * in the list the user built.
  */
-export async function getWatchlistRows(
-    userId: ObjectId,
-    name: string,
-): Promise<{ name: string; rows: WatchlistRow[] }> {
-    const watchlist = await getWatchlist(userId, name);
+export async function getWatchlistRows(userId: string, name: string): Promise<{ name: string; rows: WatchlistRow[] }> {
+    const userObjectId = new ObjectId(userId);
+    const watchlist = await getWatchlist(userObjectId, name);
     const bySymbol = new Map((await quotes(watchlist.list.map((entry) => entry.ticker))).map((q) => [q.symbol, q]));
 
     return {
@@ -28,8 +26,9 @@ export async function getWatchlistRows(
     };
 }
 
-export async function addTicker(userId: ObjectId, name: string, symbol: string): Promise<WatchlistEntry[]> {
-    const watchlist = await getWatchlist(userId, name);
+export async function addTicker(userId: string, name: string, symbol: string): Promise<WatchlistEntry[]> {
+    const userObjectId = new ObjectId(userId);
+    const watchlist = await getWatchlist(userObjectId, name);
 
     if (watchlist.list.some((entry) => entry.ticker === symbol)) {
         throw new AppError(409, 'WATCHLIST_TICKER_EXISTS', `${symbol} is already in ${name}`, { params: { symbol } });
@@ -45,7 +44,7 @@ export async function addTicker(userId: ObjectId, name: string, symbol: string):
     const entry: WatchlistEntry = { ticker: symbol, exchange: await assetExchange(symbol) };
 
     const updated = await collection().findOneAndUpdate(
-        { _id: watchlist._id, userId },
+        { _id: watchlist._id, userId: userObjectId },
         { $push: { list: entry }, $set: { updatedAt: new Date() } },
         { returnDocument: 'after' },
     );
@@ -53,15 +52,16 @@ export async function addTicker(userId: ObjectId, name: string, symbol: string):
     return updated?.list ?? [...watchlist.list, entry];
 }
 
-export async function removeTicker(userId: ObjectId, name: string, symbol: string): Promise<WatchlistEntry[]> {
-    const watchlist = await getWatchlist(userId, name);
+export async function removeTicker(userId: string, name: string, symbol: string): Promise<WatchlistEntry[]> {
+    const userObjectId = new ObjectId(userId);
+    const watchlist = await getWatchlist(userObjectId, name);
 
     if (!watchlist.list.some((entry) => entry.ticker === symbol)) {
         throw new AppError(404, 'WATCHLIST_TICKER_NOT_FOUND', `${symbol} is not in ${name}`, { params: { symbol } });
     }
 
     const updated = await collection().findOneAndUpdate(
-        { _id: watchlist._id, userId },
+        { _id: watchlist._id, userId: userObjectId },
         { $pull: { list: { ticker: symbol } }, $set: { updatedAt: new Date() } },
         { returnDocument: 'after' },
     );
@@ -77,11 +77,12 @@ export async function removeTicker(userId: ObjectId, name: string, symbol: strin
  * — they come from the stored entry, so a reorder cannot rewrite them.
  */
 export async function reorderTickers(
-    userId: ObjectId,
+    userId: string,
     name: string,
     symbols: readonly string[],
 ): Promise<WatchlistEntry[]> {
-    const watchlist = await getWatchlist(userId, name);
+    const userObjectId = new ObjectId(userId);
+    const watchlist = await getWatchlist(userObjectId, name);
     const held = new Map(watchlist.list.map((entry) => [entry.ticker, entry]));
 
     const unknown = symbols.filter((symbol) => !held.has(symbol));
@@ -94,7 +95,10 @@ export async function reorderTickers(
         ...watchlist.list.filter((entry) => !symbols.includes(entry.ticker)),
     ];
 
-    await collection().updateOne({ _id: watchlist._id, userId }, { $set: { list: ordered, updatedAt: new Date() } });
+    await collection().updateOne(
+        { _id: watchlist._id, userId: userObjectId },
+        { $set: { list: ordered, updatedAt: new Date() } },
+    );
     return ordered;
 }
 

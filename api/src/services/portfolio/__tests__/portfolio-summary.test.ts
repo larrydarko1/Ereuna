@@ -97,7 +97,7 @@ beforeEach(() => {
 
 describe('getSummary', () => {
     it("reads only this user's positions for this slot", async () => {
-        await getSummary(USER_ID, 0);
+        await getSummary(USER_ID.toHexString(), 0);
         expect(db.current.of('Positions').filters[0]).toEqual({ userId: USER_ID, portfolioNumber: 0 });
     });
 
@@ -105,7 +105,7 @@ describe('getSummary', () => {
         db.current = fakeDb({ Positions: [position()] });
         state.closes = new Map([['AAPL', 120]]);
 
-        const summary = await getSummary(USER_ID, 0);
+        const summary = await getSummary(USER_ID.toHexString(), 0);
         expect(summary.positions[0]).toMatchObject({
             price: 120,
             live: false,
@@ -120,7 +120,7 @@ describe('getSummary', () => {
         db.current = fakeDb({ Positions: [position({ side: 'short' })] });
         state.closes = new Map([['AAPL', 80]]);
 
-        const summary = await getSummary(USER_ID, 0);
+        const summary = await getSummary(USER_ID.toHexString(), 0);
         expect(summary.positions[0]).toMatchObject({
             marketValue: 800,
             exposure: -800,
@@ -132,7 +132,7 @@ describe('getSummary', () => {
     it('leaves everything about a position null when the ingestor has no bar for it', async () => {
         db.current = fakeDb({ Positions: [position({ symbol: 'NEWCO' })] });
 
-        const summary = await getSummary(USER_ID, 0);
+        const summary = await getSummary(USER_ID.toHexString(), 0);
         expect(summary.positions[0]).toMatchObject({
             price: null,
             live: false,
@@ -147,7 +147,7 @@ describe('getSummary', () => {
     it('reports no percentage for a position that cost nothing', async () => {
         db.current = fakeDb({ Positions: [position({ avgPrice: 0 })] });
         state.closes = new Map([['AAPL', 120]]);
-        const summary = await getSummary(USER_ID, 0);
+        const summary = await getSummary(USER_ID.toHexString(), 0);
         expect(summary.positions[0]?.unrealizedPLPercent).toBeNull();
     });
 
@@ -160,14 +160,14 @@ describe('getSummary', () => {
             ['TSLA', 100],
         ]);
 
-        const summary = await getSummary(USER_ID, 0);
+        const summary = await getSummary(USER_ID.toHexString(), 0);
         expect(summary).toMatchObject({ longValue: 1_000, shortValue: 500, grossExposure: 1_500, netExposure: 500 });
     });
 
     it('reports equity as cash plus net exposure', async () => {
         db.current = fakeDb({ Positions: [position()] });
         state.closes = new Map([['AAPL', 100]]);
-        await expect(getSummary(USER_ID, 0).then((s) => s.totalValue)).resolves.toBe(2_000);
+        await expect(getSummary(USER_ID.toHexString(), 0).then((s) => s.totalValue)).resolves.toBe(2_000);
     });
 
     it('weights each position by its share of gross exposure', async () => {
@@ -179,35 +179,35 @@ describe('getSummary', () => {
             ['TSLA', 300],
         ]);
 
-        const summary = await getSummary(USER_ID, 0);
+        const summary = await getSummary(USER_ID.toHexString(), 0);
         expect(summary.positions.map((p) => p.weight)).toEqual([25, 75]);
     });
 
     it('leaves the leverage used unknown when equity is not positive', async () => {
         state.portfolio = portfolio({ cash: -5_000 });
         db.current = fakeDb({ Positions: [] });
-        await expect(getSummary(USER_ID, 0).then((s) => s.leverageUsed)).resolves.toBeNull();
+        await expect(getSummary(USER_ID.toHexString(), 0).then((s) => s.leverageUsed)).resolves.toBeNull();
     });
 
     it('reports what is left before the leverage limit binds, never below zero', async () => {
         db.current = fakeDb({ Positions: [position()] });
         state.closes = new Map([['AAPL', 100]]);
         // Equity 2000 at 2:1 is 4000 of room, 1000 of it used
-        await expect(getSummary(USER_ID, 0).then((s) => s.buyingPower)).resolves.toBe(3_000);
+        await expect(getSummary(USER_ID.toHexString(), 0).then((s) => s.buyingPower)).resolves.toBe(3_000);
     });
 
     it('reports no buying power rather than a negative number when the limit is exceeded', async () => {
         state.portfolio = portfolio({ cash: -900, leverage: 1 });
         db.current = fakeDb({ Positions: [position()] });
         state.closes = new Map([['AAPL', 100]]);
-        await expect(getSummary(USER_ID, 0).then((s) => s.buyingPower)).resolves.toBe(0);
+        await expect(getSummary(USER_ID.toHexString(), 0).then((s) => s.buyingPower)).resolves.toBe(0);
     });
 
     it('measures total profit against the declared base value', async () => {
         state.portfolio = portfolio({ cash: 11_000, baseValue: 10_000 });
         db.current = fakeDb({ Positions: [] });
 
-        const summary = await getSummary(USER_ID, 0);
+        const summary = await getSummary(USER_ID.toHexString(), 0);
         expect(summary.totalPL).toBe(1_000);
         expect(summary.totalPLPercent).toBe(10);
     });
@@ -216,7 +216,7 @@ describe('getSummary', () => {
         state.portfolio = portfolio({ baseValue: 0 });
         db.current = fakeDb({ Positions: [] });
 
-        const summary = await getSummary(USER_ID, 0);
+        const summary = await getSummary(USER_ID.toHexString(), 0);
         expect(summary.totalPL).toBeNull();
         expect(summary.totalPLPercent).toBeNull();
     });
@@ -226,7 +226,7 @@ describe('getSummary', () => {
         state.portfolio = portfolio({ stats, valueHistory: [{ date: '2026-01-01', value: 1 }] });
         db.current = fakeDb({ Positions: [] });
 
-        const summary = await getSummary(USER_ID, 0);
+        const summary = await getSummary(USER_ID.toHexString(), 0);
         expect(summary.stats).toBe(stats);
         expect(summary.valueHistory).toEqual([{ date: '2026-01-01', value: 1 }]);
     });
@@ -269,14 +269,14 @@ describe('findHoldings', () => {
     it('answers null for a slot nobody has written to', async () => {
         state.portfolio = null;
 
-        expect(await findHoldings(USER_ID, 3)).toBeNull();
+        expect(await findHoldings(USER_ID.toHexString(), 3)).toBeNull();
     });
 
     it("carries the slot's positions with their latest closes", async () => {
         db.current = fakeDb({ Positions: [position()] });
         state.closes = new Map([['AAPL', 120]]);
 
-        const found = await findHoldings(USER_ID, 0);
+        const found = await findHoldings(USER_ID.toHexString(), 0);
 
         expect(found?.positions.map((held) => held.symbol)).toEqual(['AAPL']);
         expect(found?.closes.get('AAPL')).toBe(120);
@@ -293,7 +293,7 @@ describe('the benchmarks', () => {
     });
 
     it("measures each benchmark over the portfolio's own lifetime", async () => {
-        const summary = await getSummary(USER_ID, 0);
+        const summary = await getSummary(USER_ID.toHexString(), 0);
         expect(summary.benchmarks[0]).toEqual({
             symbol: 'SPY',
             inceptionPrice: 100,
@@ -306,17 +306,17 @@ describe('the benchmarks', () => {
 
     it('reports none when the portfolio declares no base value to compare against', async () => {
         state.portfolio = portfolio({ benchmarks: ['SPY'], baseValue: 0 });
-        await expect(getSummary(USER_ID, 0).then((s) => s.benchmarks)).resolves.toEqual([]);
+        await expect(getSummary(USER_ID.toHexString(), 0).then((s) => s.benchmarks)).resolves.toEqual([]);
     });
 
     it('reports none when the portfolio has never traded', async () => {
         state.trades = [];
-        await expect(getSummary(USER_ID, 0).then((s) => s.benchmarks)).resolves.toEqual([]);
+        await expect(getSummary(USER_ID.toHexString(), 0).then((s) => s.benchmarks)).resolves.toEqual([]);
     });
 
     it('reports none when no benchmark is set', async () => {
         state.portfolio = portfolio({ benchmarks: [], cash: 11_000 });
-        await expect(getSummary(USER_ID, 0).then((s) => s.benchmarks)).resolves.toEqual([]);
+        await expect(getSummary(USER_ID.toHexString(), 0).then((s) => s.benchmarks)).resolves.toEqual([]);
     });
 
     it.each([
@@ -326,7 +326,7 @@ describe('the benchmarks', () => {
     ])('omits a benchmark with %s rather than reporting it as flat', async (_label, inception, closes) => {
         state.inception = inception as Map<string, number | null>;
         state.closes = closes as Map<string, number>;
-        await expect(getSummary(USER_ID, 0).then((s) => s.benchmarks)).resolves.toEqual([]);
+        await expect(getSummary(USER_ID.toHexString(), 0).then((s) => s.benchmarks)).resolves.toEqual([]);
     });
 });
 
@@ -335,7 +335,7 @@ describe('exportPortfolio', () => {
         state.portfolio = portfolio({ benchmarks: ['SPY'] });
         state.trades = [storedTrade()];
 
-        const exported = await exportPortfolio(USER_ID, 0);
+        const exported = await exportPortfolio(USER_ID.toHexString(), 0);
         expect(exported.portfolio).toEqual({
             baseValue: 10_000,
             leverage: 2,
@@ -352,7 +352,7 @@ describe('exportPortfolio', () => {
         state.portfolio = portfolio();
         state.trades = [storedTrade({ action: 'deposit', symbol: null, shares: 0, price: 0, total: 5000 })];
 
-        const exported = await exportPortfolio(USER_ID, 0);
+        const exported = await exportPortfolio(USER_ID.toHexString(), 0);
         expect(exported.trades).toEqual([
             { action: 'deposit', total: 5000, commission: 0, tradeDate: '2026-01-02T00:00:00.000Z' },
         ]);
@@ -362,10 +362,10 @@ describe('exportPortfolio', () => {
         state.portfolio = portfolio();
         state.trades = [storedTrade({ symbol: null })];
 
-        await expect(exportPortfolio(USER_ID, 0)).rejects.toThrow('A stored trade names no symbol');
+        await expect(exportPortfolio(USER_ID.toHexString(), 0)).rejects.toThrow('A stored trade names no symbol');
     });
 
     it('exports an empty log as an empty list', async () => {
-        await expect(exportPortfolio(USER_ID, 0).then((e) => e.trades)).resolves.toEqual([]);
+        await expect(exportPortfolio(USER_ID.toHexString(), 0).then((e) => e.trades)).resolves.toEqual([]);
     });
 });

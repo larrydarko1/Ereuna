@@ -6,7 +6,7 @@
  * only while `passwordResetRequired` is up, and both clear it.
  */
 import argon2 from 'argon2';
-import { type ObjectId, type WithId } from 'mongodb';
+import { ObjectId, type WithId } from 'mongodb';
 
 import type {
     ChartDrawingDoc,
@@ -26,16 +26,18 @@ import { config } from '@/lib/config.js';
 import { getDb } from '@/lib/db.js';
 import { revokeAllUserTokens, toSessionUser } from '@/services/auth/index.js';
 
-export async function getAccount(userId: ObjectId): Promise<SessionUser> {
-    return toSessionUser(await getUser(userId));
+export async function getAccount(userId: string): Promise<SessionUser> {
+    const userObjectId = new ObjectId(userId);
+    return toSessionUser(await getUser(userObjectId));
 }
 
-export async function changePassword(userId: ObjectId, currentPassword: string, newPassword: string): Promise<void> {
-    const user = await getUser(userId);
+export async function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+    const userObjectId = new ObjectId(userId);
+    const user = await getUser(userObjectId);
 
     if (!(await argon2.verify(user.passwordHash, currentPassword))) {
         throw new AppError(401, 'INCORRECT_PASSWORD', 'Current password does not match', {
-            logContext: { op: 'user.changePassword', userId: userId.toHexString() },
+            logContext: { op: 'user.changePassword', userId },
             securityEvent: true,
         });
     }
@@ -44,7 +46,7 @@ export async function changePassword(userId: ObjectId, currentPassword: string, 
     await getDb()
         .collection<UserDoc>('Users')
         .updateOne(
-            { _id: userId },
+            { _id: userObjectId },
             {
                 $set: {
                     passwordHash: await argon2.hash(newPassword, config.argon2),
@@ -55,7 +57,7 @@ export async function changePassword(userId: ObjectId, currentPassword: string, 
             },
         );
 
-    await revokeAllUserTokens(userId);
+    await revokeAllUserTokens(userObjectId);
 }
 
 /**
@@ -64,8 +66,9 @@ export async function changePassword(userId: ObjectId, currentPassword: string, 
  * without it this would be a password change that skips re-authentication,
  * which is the whole point of `changePassword` asking for one.
  */
-export async function setPasswordAfterRecovery(userId: ObjectId, newPassword: string): Promise<void> {
-    const user = await getUser(userId);
+export async function setPasswordAfterRecovery(userId: string, newPassword: string): Promise<void> {
+    const userObjectId = new ObjectId(userId);
+    const user = await getUser(userObjectId);
 
     if (!user.passwordResetRequired) {
         throw new AppError(403, 'PASSWORD_RESET_NOT_ALLOWED', 'No password reset is pending for this account');
@@ -75,7 +78,7 @@ export async function setPasswordAfterRecovery(userId: ObjectId, newPassword: st
     await getDb()
         .collection<UserDoc>('Users')
         .updateOne(
-            { _id: userId },
+            { _id: userObjectId },
             {
                 $set: {
                     passwordHash: await argon2.hash(newPassword, config.argon2),
@@ -86,15 +89,16 @@ export async function setPasswordAfterRecovery(userId: ObjectId, newPassword: st
             },
         );
 
-    await revokeAllUserTokens(userId);
+    await revokeAllUserTokens(userObjectId);
 }
 
-export async function changeUsername(userId: ObjectId, password: string, newUsername: string): Promise<SessionUser> {
-    const user = await getUser(userId);
+export async function changeUsername(userId: string, password: string, newUsername: string): Promise<SessionUser> {
+    const userObjectId = new ObjectId(userId);
+    const user = await getUser(userObjectId);
 
     if (!(await argon2.verify(user.passwordHash, password))) {
         throw new AppError(401, 'INCORRECT_PASSWORD', 'Password does not match', {
-            logContext: { op: 'user.changeUsername', userId: userId.toHexString() },
+            logContext: { op: 'user.changeUsername', userId },
             securityEvent: true,
         });
     }
@@ -102,44 +106,45 @@ export async function changeUsername(userId: ObjectId, password: string, newUser
     const users = getDb().collection<UserDoc>('Users');
     const usernameLower = newUsername.toLowerCase();
 
-    const taken = await users.findOne({ usernameLower, _id: { $ne: userId } }, { projection: { _id: 1 } });
+    const taken = await users.findOne({ usernameLower, _id: { $ne: userObjectId } }, { projection: { _id: 1 } });
     if (taken !== null) throw new AppError(409, 'USERNAME_TAKEN', `username ${newUsername} already registered`);
 
     const updated = await users.findOneAndUpdate(
-        { _id: userId },
+        { _id: userObjectId },
         { $set: { username: newUsername, usernameLower, updatedAt: new Date() } },
         { returnDocument: 'after' },
     );
 
-    if (updated === null) throw new AppError(404, 'USER_NOT_FOUND', `user ${userId.toHexString()} not found`);
+    if (updated === null) throw new AppError(404, 'USER_NOT_FOUND', `user ${userId} not found`);
     return toSessionUser(updated);
 }
 
-export async function deleteAccount(userId: ObjectId, password: string): Promise<void> {
-    const user = await getUser(userId);
+export async function deleteAccount(userId: string, password: string): Promise<void> {
+    const userObjectId = new ObjectId(userId);
+    const user = await getUser(userObjectId);
 
     if (!(await argon2.verify(user.passwordHash, password))) {
         throw new AppError(401, 'INCORRECT_PASSWORD', 'Password does not match', {
-            logContext: { op: 'user.deleteAccount', userId: userId.toHexString() },
+            logContext: { op: 'user.deleteAccount', userId },
             securityEvent: true,
         });
     }
 
-    await revokeAllUserTokens(userId);
+    await revokeAllUserTokens(userObjectId);
 
     const db = getDb();
     await Promise.all([
-        db.collection<ScreenerDoc>('Screeners').deleteMany({ userId }),
-        db.collection<WatchlistDoc>('Watchlists').deleteMany({ userId }),
-        db.collection<PortfolioDoc>('Portfolios').deleteMany({ userId }),
-        db.collection<PositionDoc>('Positions').deleteMany({ userId }),
-        db.collection<TradeDoc>('Trades').deleteMany({ userId }),
-        db.collection<NoteDoc>('Notes').deleteMany({ userId }),
-        db.collection<ChartDrawingDoc>('ChartDrawings').deleteMany({ userId }),
+        db.collection<ScreenerDoc>('Screeners').deleteMany({ userId: userObjectId }),
+        db.collection<WatchlistDoc>('Watchlists').deleteMany({ userId: userObjectId }),
+        db.collection<PortfolioDoc>('Portfolios').deleteMany({ userId: userObjectId }),
+        db.collection<PositionDoc>('Positions').deleteMany({ userId: userObjectId }),
+        db.collection<TradeDoc>('Trades').deleteMany({ userId: userObjectId }),
+        db.collection<NoteDoc>('Notes').deleteMany({ userId: userObjectId }),
+        db.collection<ChartDrawingDoc>('ChartDrawings').deleteMany({ userId: userObjectId }),
     ]);
 
-    await db.collection<UserDoc>('Users').deleteOne({ _id: userId });
-    await invalidatePrefix(`u:${userId.toHexString()}:`);
+    await db.collection<UserDoc>('Users').deleteOne({ _id: userObjectId });
+    await invalidatePrefix(`u:${userId}:`);
 }
 
 async function getUser(userId: ObjectId): Promise<WithId<UserDoc>> {

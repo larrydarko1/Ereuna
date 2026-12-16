@@ -58,7 +58,7 @@ beforeEach(() => {
 describe('beginTotpEnrolment', () => {
     it('stores the new secret as pending, not as the live one', async () => {
         db.current = fakeDb({ Users: [user()] });
-        await beginTotpEnrolment(USER_ID);
+        await beginTotpEnrolment(USER_ID.toHexString());
 
         const set = written();
         expect(set['pendingTotpSecretEncrypted']).toBeTypeOf('string');
@@ -68,13 +68,13 @@ describe('beginTotpEnrolment', () => {
 
     it('encrypts the secret at rest', async () => {
         db.current = fakeDb({ Users: [user()] });
-        const { secret } = await beginTotpEnrolment(USER_ID);
+        const { secret } = await beginTotpEnrolment(USER_ID.toHexString());
         expect(written()['pendingTotpSecretEncrypted']).not.toContain(secret);
     });
 
     it('returns a provisioning uri derived on demand, carrying the issuer and the username', async () => {
         db.current = fakeDb({ Users: [user()] });
-        const { secret, uri } = await beginTotpEnrolment(USER_ID);
+        const { secret, uri } = await beginTotpEnrolment(USER_ID.toHexString());
         const parsed = new URL(uri);
 
         expect(parsed.protocol).toBe('otpauth:');
@@ -85,13 +85,18 @@ describe('beginTotpEnrolment', () => {
 
     it('refuses when two-factor is already on', async () => {
         db.current = fakeDb({ Users: [user({ totpEnabled: true })] });
-        await expect(beginTotpEnrolment(USER_ID)).rejects.toMatchObject({ code: 'TWO_FA_ALREADY_ENABLED' });
+        await expect(beginTotpEnrolment(USER_ID.toHexString())).rejects.toMatchObject({
+            code: 'TWO_FA_ALREADY_ENABLED',
+        });
     });
 
     it('refuses for a user that does not exist', async () => {
         db.current = fakeDb({ Users: [] });
         db.current.of('Users').results.findOne = null;
-        await expect(beginTotpEnrolment(USER_ID)).rejects.toMatchObject({ code: 'USER_NOT_FOUND', status: 404 });
+        await expect(beginTotpEnrolment(USER_ID.toHexString())).rejects.toMatchObject({
+            code: 'USER_NOT_FOUND',
+            status: 404,
+        });
     });
 });
 
@@ -100,7 +105,7 @@ describe('confirmTotpEnrolment', () => {
 
     it('promotes the pending secret and turns two-factor on', async () => {
         db.current = fakeDb({ Users: [pending()] });
-        await confirmTotpEnrolment(USER_ID, liveCode());
+        await confirmTotpEnrolment(USER_ID.toHexString(), liveCode());
 
         const set = written();
         expect(set['totpEnabled']).toBe(true);
@@ -110,7 +115,7 @@ describe('confirmTotpEnrolment', () => {
 
     it('issues a recovery set at the same time, shown exactly once', async () => {
         db.current = fakeDb({ Users: [pending()] });
-        await expect(confirmTotpEnrolment(USER_ID, liveCode())).resolves.toEqual({
+        await expect(confirmTotpEnrolment(USER_ID.toHexString(), liveCode())).resolves.toEqual({
             recoveryCodes: ['AAAA-BBBB-CCCC'],
         });
         expect(written()['recoveryCodeHashes']).toEqual([hashOf('AAAA-BBBB-CCCC')]);
@@ -118,7 +123,9 @@ describe('confirmTotpEnrolment', () => {
 
     it('refuses a wrong code and changes nothing — a one-step enable can lock a user out', async () => {
         db.current = fakeDb({ Users: [pending()] });
-        await expect(confirmTotpEnrolment(USER_ID, '000000')).rejects.toMatchObject({ code: 'INVALID_TWO_FA_CODE' });
+        await expect(confirmTotpEnrolment(USER_ID.toHexString(), '000000')).rejects.toMatchObject({
+            code: 'INVALID_TWO_FA_CODE',
+        });
         expect(db.current.of('Users').writes).toEqual([]);
     });
 
@@ -129,12 +136,16 @@ describe('confirmTotpEnrolment', () => {
         ['digits with padding', ' 123456'],
     ])('refuses a code that is %s as wrong, never as a crash', async (_label, code) => {
         db.current = fakeDb({ Users: [pending()] });
-        await expect(confirmTotpEnrolment(USER_ID, code)).rejects.toMatchObject({ code: 'INVALID_TWO_FA_CODE' });
+        await expect(confirmTotpEnrolment(USER_ID.toHexString(), code)).rejects.toMatchObject({
+            code: 'INVALID_TWO_FA_CODE',
+        });
     });
 
     it('refuses when there is no pending enrolment', async () => {
         db.current = fakeDb({ Users: [user()] });
-        await expect(confirmTotpEnrolment(USER_ID, '000000')).rejects.toMatchObject({ code: 'TWO_FA_NOT_PENDING' });
+        await expect(confirmTotpEnrolment(USER_ID.toHexString(), '000000')).rejects.toMatchObject({
+            code: 'TWO_FA_NOT_PENDING',
+        });
     });
 });
 
@@ -143,21 +154,23 @@ describe('validateTotpLogin', () => {
 
     it('completes the login with a live code', async () => {
         db.current = fakeDb({ Users: [enabled()] });
-        await expect(validateTotpLogin(USER_ID, liveCode(), { rememberMe: true })).resolves.toMatchObject({
-            accessToken: 'access',
-        });
+        await expect(validateTotpLogin(USER_ID.toHexString(), liveCode(), { rememberMe: true })).resolves.toMatchObject(
+            {
+                accessToken: 'access',
+            },
+        );
         expect(issued.calls).toHaveLength(1);
     });
 
     it('passes the remember-me choice through to the session', async () => {
         db.current = fakeDb({ Users: [enabled()] });
-        await validateTotpLogin(USER_ID, liveCode(), { rememberMe: false });
+        await validateTotpLogin(USER_ID.toHexString(), liveCode(), { rememberMe: false });
         expect(at(issued.calls, 0, 1)).toEqual({ rememberMe: false });
     });
 
     it('refuses a wrong code', async () => {
         db.current = fakeDb({ Users: [enabled()] });
-        await expect(validateTotpLogin(USER_ID, '000000', { rememberMe: true })).rejects.toMatchObject({
+        await expect(validateTotpLogin(USER_ID.toHexString(), '000000', { rememberMe: true })).rejects.toMatchObject({
             code: 'INVALID_TWO_FA_CODE',
             status: 401,
         });
@@ -165,14 +178,14 @@ describe('validateTotpLogin', () => {
 
     it('refuses when two-factor is not on for the account', async () => {
         db.current = fakeDb({ Users: [user()] });
-        await expect(validateTotpLogin(USER_ID, '000000', { rememberMe: true })).rejects.toMatchObject({
+        await expect(validateTotpLogin(USER_ID.toHexString(), '000000', { rememberMe: true })).rejects.toMatchObject({
             code: 'TWO_FA_NOT_ENABLED',
         });
     });
 
     it('refuses when the flag is on but the secret is gone', async () => {
         db.current = fakeDb({ Users: [user({ totpEnabled: true, totpSecretEncrypted: null })] });
-        await expect(validateTotpLogin(USER_ID, '000000', { rememberMe: true })).rejects.toMatchObject({
+        await expect(validateTotpLogin(USER_ID.toHexString(), '000000', { rememberMe: true })).rejects.toMatchObject({
             code: 'TWO_FA_NOT_ENABLED',
         });
     });
@@ -183,7 +196,7 @@ describe('disableTotp', () => {
 
     it('clears the secret, the flag and the recovery set together', async () => {
         db.current = fakeDb({ Users: [enabled()] });
-        await disableTotp(USER_ID, 'Str0ng!pass', liveCode());
+        await disableTotp(USER_ID.toHexString(), 'Str0ng!pass', liveCode());
 
         expect(written()).toMatchObject({
             totpSecretEncrypted: null,
@@ -195,7 +208,7 @@ describe('disableTotp', () => {
 
     it('requires the password as well as the code — a live session must not strip a factor', async () => {
         db.current = fakeDb({ Users: [enabled()] });
-        await expect(disableTotp(USER_ID, 'wrong', liveCode())).rejects.toMatchObject({
+        await expect(disableTotp(USER_ID.toHexString(), 'wrong', liveCode())).rejects.toMatchObject({
             code: 'INCORRECT_PASSWORD',
             status: 401,
         });
@@ -204,7 +217,7 @@ describe('disableTotp', () => {
 
     it('requires the code as well as the password', async () => {
         db.current = fakeDb({ Users: [enabled()] });
-        await expect(disableTotp(USER_ID, 'Str0ng!pass', '000000')).rejects.toMatchObject({
+        await expect(disableTotp(USER_ID.toHexString(), 'Str0ng!pass', '000000')).rejects.toMatchObject({
             code: 'INVALID_TWO_FA_CODE',
         });
         expect(db.current.of('Users').writes).toEqual([]);
@@ -212,7 +225,7 @@ describe('disableTotp', () => {
 
     it('refuses when two-factor is not on', async () => {
         db.current = fakeDb({ Users: [user()] });
-        await expect(disableTotp(USER_ID, 'Str0ng!pass', '000000')).rejects.toMatchObject({
+        await expect(disableTotp(USER_ID.toHexString(), 'Str0ng!pass', '000000')).rejects.toMatchObject({
             code: 'TWO_FA_NOT_ENABLED',
         });
     });
@@ -223,19 +236,23 @@ describe('regenerateRecoveryCodes', () => {
 
     it('replaces the whole set and returns the new codes once', async () => {
         db.current = fakeDb({ Users: [enabled()] });
-        await expect(regenerateRecoveryCodes(USER_ID, 'Str0ng!pass')).resolves.toEqual(['AAAA-BBBB-CCCC']);
+        await expect(regenerateRecoveryCodes(USER_ID.toHexString(), 'Str0ng!pass')).resolves.toEqual([
+            'AAAA-BBBB-CCCC',
+        ]);
         expect(written()['recoveryCodeHashes']).toEqual([hashOf('AAAA-BBBB-CCCC')]);
     });
 
     it('re-authenticates with the password — an access token alone must not void the written-down set', async () => {
         db.current = fakeDb({ Users: [enabled()] });
-        await expect(regenerateRecoveryCodes(USER_ID, 'wrong')).rejects.toMatchObject({ code: 'INCORRECT_PASSWORD' });
+        await expect(regenerateRecoveryCodes(USER_ID.toHexString(), 'wrong')).rejects.toMatchObject({
+            code: 'INCORRECT_PASSWORD',
+        });
         expect(db.current.of('Users').writes).toEqual([]);
     });
 
     it('refuses on an account without two-factor — the codes would be a way in nobody opted into', async () => {
         db.current = fakeDb({ Users: [user()] });
-        await expect(regenerateRecoveryCodes(USER_ID, 'Str0ng!pass')).rejects.toMatchObject({
+        await expect(regenerateRecoveryCodes(USER_ID.toHexString(), 'Str0ng!pass')).rejects.toMatchObject({
             code: 'TWO_FA_NOT_ENABLED',
         });
     });
@@ -243,6 +260,6 @@ describe('regenerateRecoveryCodes', () => {
     it('refuses for a user that does not exist', async () => {
         db.current = fakeDb({ Users: [] });
         db.current.of('Users').results.findOne = null;
-        await expect(regenerateRecoveryCodes(USER_ID, 'Str0ng!pass')).rejects.toThrow(AppError);
+        await expect(regenerateRecoveryCodes(USER_ID.toHexString(), 'Str0ng!pass')).rejects.toThrow(AppError);
     });
 });

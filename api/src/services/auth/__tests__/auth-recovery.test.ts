@@ -191,18 +191,18 @@ describe('loginWithRecoveryCode', () => {
 describe('countRemainingCodes', () => {
     it('reports how many the user has left', async () => {
         db.current = fakeDb({ Users: [user({ recoveryCodeHashes: [hashOf('A'), hashOf('B')] })] });
-        await expect(countRemainingCodes(USER_ID)).resolves.toBe(2);
+        await expect(countRemainingCodes(USER_ID.toHexString())).resolves.toBe(2);
     });
 
     it('reports none for a user that does not exist', async () => {
         db.current = fakeDb({ Users: [] });
         db.current.of('Users').results.findOne = null;
-        await expect(countRemainingCodes(USER_ID)).resolves.toBe(0);
+        await expect(countRemainingCodes(USER_ID.toHexString())).resolves.toBe(0);
     });
 
     it('asks only for the hashes, never the whole document', async () => {
         db.current = fakeDb({ Users: [user()] });
-        await countRemainingCodes(USER_ID);
+        await countRemainingCodes(USER_ID.toHexString());
         expect(db.current.of('Users').findOne).toHaveBeenCalledWith(
             { _id: USER_ID },
             { projection: { recoveryCodeHashes: 1 } },

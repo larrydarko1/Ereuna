@@ -13,7 +13,7 @@
 import crypto from 'crypto';
 
 import argon2 from 'argon2';
-import { type ObjectId } from 'mongodb';
+import { ObjectId } from 'mongodb';
 
 import type { UserDoc } from '@ereuna/shared';
 
@@ -92,10 +92,11 @@ export async function loginWithRecoveryCode(
 }
 
 /** How many codes the user has left, for the account security screen. */
-export async function countRemainingCodes(userId: ObjectId): Promise<number> {
+export async function countRemainingCodes(userId: string): Promise<number> {
+    const userObjectId = new ObjectId(userId);
     const user = await getDb()
         .collection<UserDoc>('Users')
-        .findOne({ _id: userId }, { projection: { recoveryCodeHashes: 1 } });
+        .findOne({ _id: userObjectId }, { projection: { recoveryCodeHashes: 1 } });
     return user?.recoveryCodeHashes.length ?? 0;
 }
 

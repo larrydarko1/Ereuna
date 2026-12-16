@@ -1,4 +1,3 @@
-import { ObjectId } from 'mongodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { asUser, json, quietLogger, serve, type Harness } from '@/__tests__/support/http.js';
@@ -21,7 +20,6 @@ vi.mock('@/services/watchlist/index.js', () => service);
 const { router } = await import('@/routes/watchlist/watchlists.js');
 
 const USER = '507f1f77bcf86cd799439011';
-const USER_ID = new ObjectId(USER);
 const summary = watchlistSummary();
 const entries = [{ ticker: 'AAPL', exchange: 'NASDAQ' }];
 const detail = { name: 'Tech', rows: [{ ticker: 'AAPL', exchange: 'NASDAQ', quote: null }] };
@@ -50,14 +48,14 @@ describe('collection routes', () => {
         const response = await harness.call('/api/watchlists');
 
         expect(response.body).toEqual({ items: [summary] });
-        expect(service.listWatchlists).toHaveBeenCalledWith(USER_ID);
+        expect(service.listWatchlists).toHaveBeenCalledWith(USER);
     });
 
     it('answers 201 on create', async () => {
         const response = await harness.call('/api/watchlists', json({ name: '  Tech  ' }));
 
         expect(response.status).toBe(201);
-        expect(service.createWatchlist).toHaveBeenCalledWith(USER_ID, 'Tech');
+        expect(service.createWatchlist).toHaveBeenCalledWith(USER, 'Tech');
     });
 
     it('refuses a name past sixty characters', async () => {
@@ -74,7 +72,7 @@ describe('PUT /api/watchlists/order', () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({ items: [summary] });
-        expect(service.reorderWatchlists).toHaveBeenCalledWith(USER_ID, ['Tech', 'Energy']);
+        expect(service.reorderWatchlists).toHaveBeenCalledWith(USER, ['Tech', 'Energy']);
     });
 
     it('refuses an order longer than a user may own', async () => {
@@ -91,13 +89,13 @@ describe('single list routes', () => {
         const response = await harness.call('/api/watchlists/Tech');
 
         expect(response.body).toEqual(detail);
-        expect(service.getWatchlistRows).toHaveBeenCalledWith(USER_ID, 'Tech');
+        expect(service.getWatchlistRows).toHaveBeenCalledWith(USER, 'Tech');
     });
 
     it('renames a list', async () => {
         await harness.call('/api/watchlists/Tech', json({ name: 'Growth' }, 'PATCH'));
 
-        expect(service.renameWatchlist).toHaveBeenCalledWith(USER_ID, 'Tech', 'Growth');
+        expect(service.renameWatchlist).toHaveBeenCalledWith(USER, 'Tech', 'Growth');
     });
 
     it('answers 204 on delete', async () => {
@@ -113,7 +111,7 @@ describe('ticker routes', () => {
         const response = await harness.call('/api/watchlists/Tech/tickers', json({ symbols: ['aapl', 'msft'] }, 'PUT'));
 
         expect(response.body).toEqual({ list: entries });
-        expect(service.reorderTickers).toHaveBeenCalledWith(USER_ID, 'Tech', ['AAPL', 'MSFT']);
+        expect(service.reorderTickers).toHaveBeenCalledWith(USER, 'Tech', ['AAPL', 'MSFT']);
     });
 
     it('refuses more tickers than a list may hold', async () => {
@@ -129,14 +127,14 @@ describe('ticker routes', () => {
 
         expect(response.status).toBe(201);
         expect(response.body).toEqual({ list: entries });
-        expect(service.addTicker).toHaveBeenCalledWith(USER_ID, 'Tech', 'AAPL');
+        expect(service.addTicker).toHaveBeenCalledWith(USER, 'Tech', 'AAPL');
     });
 
     it('removes a ticker', async () => {
         const response = await harness.call('/api/watchlists/Tech/tickers/aapl', { method: 'DELETE' });
 
         expect(response.status).toBe(200);
-        expect(service.removeTicker).toHaveBeenCalledWith(USER_ID, 'Tech', 'AAPL');
+        expect(service.removeTicker).toHaveBeenCalledWith(USER, 'Tech', 'AAPL');
     });
 
     it('refuses a symbol the schema does not allow', async () => {

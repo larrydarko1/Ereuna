@@ -43,18 +43,18 @@ beforeEach(() => {
 
 describe('getNotePage', () => {
     it('reads everything the user has written when no symbol is named', async () => {
-        await getNotePage(USER_ID, { page: 1, limit: 10 });
+        await getNotePage(USER_ID.toHexString(), { page: 1, limit: 10 });
         expect(db.current.of('Notes').filters[0]).toEqual({ userId: USER_ID });
     });
 
     it('narrows to one symbol for the chart panel', async () => {
-        await getNotePage(USER_ID, { page: 1, limit: 10, symbol: 'AAPL' });
+        await getNotePage(USER_ID.toHexString(), { page: 1, limit: 10, symbol: 'AAPL' });
         expect(db.current.of('Notes').filters[0]).toEqual({ userId: USER_ID, symbol: 'AAPL' });
     });
 
     it('renders rows rather than documents, and reports the page it served', async () => {
         db.current = fakeDb({ Notes: [note()] });
-        const page = await getNotePage(USER_ID, { page: 2, limit: 5 });
+        const page = await getNotePage(USER_ID.toHexString(), { page: 2, limit: 5 });
 
         expect(page).toMatchObject({ total: 1, page: 2, limit: 5 });
         expect(page.items[0]).toEqual({
@@ -70,12 +70,14 @@ describe('getNotePage', () => {
 describe('createNote', () => {
     it('checks the symbol exists before it counts or writes anything', async () => {
         state.unknownSymbols = new Set(['NOPE']);
-        await expect(createNote(USER_ID, 'NOPE', 'hi')).rejects.toMatchObject({ code: 'ASSET_NOT_FOUND' });
+        await expect(createNote(USER_ID.toHexString(), 'NOPE', 'hi')).rejects.toMatchObject({
+            code: 'ASSET_NOT_FOUND',
+        });
         expect(db.current.of('Notes').writes).toEqual([]);
     });
 
     it('stores the note against the user and the symbol', async () => {
-        await createNote(USER_ID, 'AAPL', 'Watching the gap fill');
+        await createNote(USER_ID.toHexString(), 'AAPL', 'Watching the gap fill');
         expect(db.current.of('Notes').writes[0]?.args[0]).toMatchObject({
             userId: USER_ID,
             symbol: 'AAPL',
@@ -84,33 +86,36 @@ describe('createNote', () => {
     });
 
     it('counts per symbol, not per account', async () => {
-        await createNote(USER_ID, 'AAPL', 'hi');
+        await createNote(USER_ID.toHexString(), 'AAPL', 'hi');
         expect(db.current.of('Notes').countDocuments).toHaveBeenCalledWith({ userId: USER_ID, symbol: 'AAPL' });
     });
 
     it('refuses once the symbol is at its note limit', async () => {
         db.current.of('Notes').results.countDocuments = config.limits.notesPerSymbol;
-        await expect(createNote(USER_ID, 'AAPL', 'hi')).rejects.toMatchObject({
+        await expect(createNote(USER_ID.toHexString(), 'AAPL', 'hi')).rejects.toMatchObject({
             code: 'NOTE_LIMIT_REACHED',
             params: { symbol: 'AAPL', max: config.limits.notesPerSymbol },
         });
     });
 
     it('returns the row the client can render immediately', async () => {
-        await expect(createNote(USER_ID, 'AAPL', 'hi')).resolves.toMatchObject({ symbol: 'AAPL', message: 'hi' });
+        await expect(createNote(USER_ID.toHexString(), 'AAPL', 'hi')).resolves.toMatchObject({
+            symbol: 'AAPL',
+            message: 'hi',
+        });
     });
 });
 
 describe('updateNote', () => {
     it('scopes the update to the owner, so an id from another session matches nothing', async () => {
         db.current = fakeDb({ Notes: [note()] });
-        await updateNote(USER_ID, NOTE_ID, 'edited');
+        await updateNote(USER_ID.toHexString(), NOTE_ID.toHexString(), 'edited');
         expect(db.current.of('Notes').writes[0]?.args[0]).toEqual({ _id: NOTE_ID, userId: USER_ID });
     });
 
     it('writes the new message and touches the timestamp', async () => {
         db.current = fakeDb({ Notes: [note()] });
-        await updateNote(USER_ID, NOTE_ID, 'edited');
+        await updateNote(USER_ID.toHexString(), NOTE_ID.toHexString(), 'edited');
         expect(db.current.of('Notes').writes[0]?.args[1]).toMatchObject({
             $set: { message: 'edited', updatedAt: anyOf(Date) },
         });
@@ -118,7 +123,7 @@ describe('updateNote', () => {
 
     it("refuses a note that is not the caller's", async () => {
         db.current.of('Notes').results.findOneAndUpdate = null;
-        await expect(updateNote(USER_ID, NOTE_ID, 'edited')).rejects.toMatchObject({
+        await expect(updateNote(USER_ID.toHexString(), NOTE_ID.toHexString(), 'edited')).rejects.toMatchObject({
             code: 'NOTE_NOT_FOUND',
             status: 404,
         });
@@ -127,12 +132,14 @@ describe('updateNote', () => {
 
 describe('deleteNote', () => {
     it('scopes the delete to the owner', async () => {
-        await deleteNote(USER_ID, NOTE_ID);
+        await deleteNote(USER_ID.toHexString(), NOTE_ID.toHexString());
         expect(db.current.of('Notes').writes[0]?.args[0]).toEqual({ _id: NOTE_ID, userId: USER_ID });
     });
 
     it("refuses a note that is not the caller's", async () => {
         db.current.of('Notes').results.deleteOne = { acknowledged: true, deletedCount: 0 };
-        await expect(deleteNote(USER_ID, NOTE_ID)).rejects.toMatchObject({ code: 'NOTE_NOT_FOUND' });
+        await expect(deleteNote(USER_ID.toHexString(), NOTE_ID.toHexString())).rejects.toMatchObject({
+            code: 'NOTE_NOT_FOUND',
+        });
     });
 });

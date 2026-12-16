@@ -1,5 +1,5 @@
 /** screener-crud — create, rename, delete, list, and toggle a saved screener. */
-import { type ObjectId, type WithId } from 'mongodb';
+import { ObjectId, type WithId } from 'mongodb';
 
 import type { ScreenerDoc, ScreenerSummary } from '@ereuna/shared';
 
@@ -18,22 +18,31 @@ export function toSummary(doc: WithId<ScreenerDoc>): ScreenerSummary {
     };
 }
 
-export async function listScreeners(userId: ObjectId): Promise<ScreenerSummary[]> {
-    const docs = await getDb().collection<ScreenerDoc>('Screeners').find({ userId }).sort({ nameLower: 1 }).toArray();
+export async function listScreeners(userId: string): Promise<ScreenerSummary[]> {
+    const userObjectId = new ObjectId(userId);
+    const docs = await getDb()
+        .collection<ScreenerDoc>('Screeners')
+        .find({ userId: userObjectId })
+        .sort({ nameLower: 1 })
+        .toArray();
     return docs.map(toSummary);
 }
 
-export async function getScreener(userId: ObjectId, name: string): Promise<WithId<ScreenerDoc>> {
-    const doc = await getDb().collection<ScreenerDoc>('Screeners').findOne({ userId, nameLower: name.toLowerCase() });
+export async function getScreener(userId: string, name: string): Promise<WithId<ScreenerDoc>> {
+    const userObjectId = new ObjectId(userId);
+    const doc = await getDb()
+        .collection<ScreenerDoc>('Screeners')
+        .findOne({ userId: userObjectId, nameLower: name.toLowerCase() });
 
     if (doc === null) throw new AppError(404, 'SCREENER_NOT_FOUND', `screener ${name} not found`);
     return doc;
 }
 
-export async function createScreener(userId: ObjectId, name: string): Promise<ScreenerSummary> {
+export async function createScreener(userId: string, name: string): Promise<ScreenerSummary> {
+    const userObjectId = new ObjectId(userId);
     const screeners = getDb().collection<ScreenerDoc>('Screeners');
 
-    const count = await screeners.countDocuments({ userId });
+    const count = await screeners.countDocuments({ userId: userObjectId });
     if (count >= config.limits.screenersPerUser) {
         throw new AppError(422, 'SCREENER_LIMIT_REACHED', `user is at the screener limit`, {
             params: { max: config.limits.screenersPerUser },
@@ -42,7 +51,7 @@ export async function createScreener(userId: ObjectId, name: string): Promise<Sc
 
     const now = new Date();
     const doc: ScreenerDoc = {
-        userId,
+        userId: userObjectId,
         name,
         nameLower: name.toLowerCase(),
         include: true,
@@ -63,18 +72,19 @@ export async function createScreener(userId: ObjectId, name: string): Promise<Sc
     }
 }
 
-export async function renameScreener(userId: ObjectId, name: string, newName: string): Promise<ScreenerSummary> {
+export async function renameScreener(userId: string, name: string, newName: string): Promise<ScreenerSummary> {
+    const userObjectId = new ObjectId(userId);
     const screeners = getDb().collection<ScreenerDoc>('Screeners');
 
     try {
         const updated = await screeners.findOneAndUpdate(
-            { userId, nameLower: name.toLowerCase() },
+            { userId: userObjectId, nameLower: name.toLowerCase() },
             { $set: { name: newName, nameLower: newName.toLowerCase(), updatedAt: new Date() } },
             { returnDocument: 'after' },
         );
         if (updated === null) throw new AppError(404, 'SCREENER_NOT_FOUND', `screener ${name} not found`);
 
-        await invalidateResults(userId);
+        await invalidateResults(userObjectId);
         return toSummary(updated);
     } catch (err) {
         if (isDuplicateKey(err)) throw new AppError(409, 'SCREENER_NAME_TAKEN', `screener ${newName} already exists`);
@@ -82,34 +92,36 @@ export async function renameScreener(userId: ObjectId, name: string, newName: st
     }
 }
 
-export async function deleteScreener(userId: ObjectId, name: string): Promise<void> {
+export async function deleteScreener(userId: string, name: string): Promise<void> {
+    const userObjectId = new ObjectId(userId);
     const result = await getDb()
         .collection<ScreenerDoc>('Screeners')
-        .deleteOne({ userId, nameLower: name.toLowerCase() });
+        .deleteOne({ userId: userObjectId, nameLower: name.toLowerCase() });
 
     if (result.deletedCount === 0) throw new AppError(404, 'SCREENER_NOT_FOUND', `screener ${name} not found`);
-    await invalidateResults(userId);
+    await invalidateResults(userObjectId);
 }
 
 /** Switch a screener in or out of the combined results set. */
 export async function setScreenerIncluded(
-    userId: ObjectId,
+    userId: string,
     name: string,
     options: { include: boolean },
 ): Promise<ScreenerSummary> {
+    const userObjectId = new ObjectId(userId);
     const { include } = options;
 
     const updated = await getDb()
         .collection<ScreenerDoc>('Screeners')
         .findOneAndUpdate(
-            { userId, nameLower: name.toLowerCase() },
+            { userId: userObjectId, nameLower: name.toLowerCase() },
             { $set: { include, updatedAt: new Date() } },
             { returnDocument: 'after' },
         );
 
     if (updated === null) throw new AppError(404, 'SCREENER_NOT_FOUND', `screener ${name} not found`);
 
-    await invalidateResults(userId);
+    await invalidateResults(userObjectId);
     return toSummary(updated);
 }
 

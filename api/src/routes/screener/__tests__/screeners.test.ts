@@ -1,4 +1,3 @@
-import { ObjectId } from 'mongodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -45,7 +44,6 @@ vi.mock('@/services/user/index.js', () => userService);
 const { router } = await import('@/routes/screener/screeners.js');
 
 const USER = '507f1f77bcf86cd799439011';
-const USER_ID = new ObjectId(USER);
 const summary = screenerSummary();
 const screener = { ...summary, filters: { Price: [1, 100] } };
 const EMPTY_PAGE = { items: [], total: 0, page: 1, pages: 0 };
@@ -91,14 +89,14 @@ describe('collection routes', () => {
         const response = await harness.call('/api/screeners');
 
         expect(response.body).toEqual({ items: [summary] });
-        expect(screenerService.listScreeners).toHaveBeenCalledWith(USER_ID);
+        expect(screenerService.listScreeners).toHaveBeenCalledWith(USER);
     });
 
     it('answers 201 on create', async () => {
         const response = await harness.call('/api/screeners', json({ name: 'Value' }));
 
         expect(response.status).toBe(201);
-        expect(screenerService.createScreener).toHaveBeenCalledWith(USER_ID, 'Value');
+        expect(screenerService.createScreener).toHaveBeenCalledWith(USER, 'Value');
     });
 });
 
@@ -151,7 +149,7 @@ describe('results', () => {
         const response = await harness.call('/api/screeners/results?page=2&limit=25');
 
         expect(response.status).toBe(200);
-        expect(screenerService.runIncludedScreeners).toHaveBeenCalledWith(USER_ID, {
+        expect(screenerService.runIncludedScreeners).toHaveBeenCalledWith(USER, {
             page: 2,
             limit: 25,
             columns: ['Price'],
@@ -168,7 +166,7 @@ describe('results', () => {
     it('runs one screener by name', async () => {
         await harness.call('/api/screeners/Value/results');
 
-        expect(screenerService.runScreener).toHaveBeenCalledWith(USER_ID, 'Value', {
+        expect(screenerService.runScreener).toHaveBeenCalledWith(USER, 'Value', {
             page: 1,
             limit: 50,
             columns: ['Price'],
@@ -186,7 +184,7 @@ describe('results', () => {
         const response = await harness.call('/api/screeners/hidden/results');
 
         expect(response.status).toBe(200);
-        expect(screenerService.runHiddenSymbols).toHaveBeenCalledWith(USER_ID, {
+        expect(screenerService.runHiddenSymbols).toHaveBeenCalledWith(USER, {
             page: 1,
             limit: 50,
             columns: ['Price'],
@@ -221,7 +219,7 @@ describe('single screener routes', () => {
         const response = await harness.call('/api/screeners/Value', json({ include: false }, 'PATCH'));
 
         expect(response.body).toEqual({ ...summary, include: false });
-        expect(screenerService.setScreenerIncluded).toHaveBeenCalledWith(USER_ID, 'Value', { include: false });
+        expect(screenerService.setScreenerIncluded).toHaveBeenCalledWith(USER, 'Value', { include: false });
         expect(screenerService.renameScreener).not.toHaveBeenCalled();
     });
 
@@ -242,7 +240,7 @@ describe('single screener routes', () => {
         const response = await harness.call('/api/screeners/Value', { method: 'DELETE' });
 
         expect(response.status).toBe(204);
-        expect(screenerService.deleteScreener).toHaveBeenCalledWith(USER_ID, 'Value');
+        expect(screenerService.deleteScreener).toHaveBeenCalledWith(USER, 'Value');
     });
 });
 
@@ -254,7 +252,7 @@ describe('PUT one filter', () => {
         const response = await put('price', { min: 10, max: 100 });
 
         expect(response.body).toEqual({ filters: screener.filters });
-        expect(screenerService.setRangeFilter).toHaveBeenCalledWith(USER_ID, 'Value', 'price', {
+        expect(screenerService.setRangeFilter).toHaveBeenCalledWith(USER, 'Value', 'price', {
             min: 10,
             max: 100,
         });
@@ -263,7 +261,7 @@ describe('PUT one filter', () => {
     it('accepts a range with only one side — the other is filled from the data', async () => {
         await put('price', { max: 15 });
 
-        expect(screenerService.setRangeFilter).toHaveBeenCalledWith(USER_ID, 'Value', 'price', {
+        expect(screenerService.setRangeFilter).toHaveBeenCalledWith(USER, 'Value', 'price', {
             min: undefined,
             max: 15,
         });
@@ -272,7 +270,7 @@ describe('PUT one filter', () => {
     it('routes an enum key to the enum setter', async () => {
         await put('sectors', { values: ['Technology'] });
 
-        expect(screenerService.setEnumFilter).toHaveBeenCalledWith(USER_ID, 'Value', 'sectors', ['Technology']);
+        expect(screenerService.setEnumFilter).toHaveBeenCalledWith(USER, 'Value', 'sectors', ['Technology']);
     });
 
     it('names the filter when an enum body carries no values', async () => {
@@ -285,7 +283,7 @@ describe('PUT one filter', () => {
     it('routes a date key to the date setter', async () => {
         await put('ipo-date', { from: '2020-01-01', to: '2026-01-01' });
 
-        expect(screenerService.setDateFilter).toHaveBeenCalledWith(USER_ID, 'Value', 'ipo-date', {
+        expect(screenerService.setDateFilter).toHaveBeenCalledWith(USER, 'Value', 'ipo-date', {
             from: '2020-01-01',
             to: '2026-01-01',
         });
@@ -294,7 +292,7 @@ describe('PUT one filter', () => {
     it('routes an MA key to the MA setter', async () => {
         await put('ma-50', { direction: 'abv', target: 'price' });
 
-        expect(screenerService.setMaFilter).toHaveBeenCalledWith(USER_ID, 'Value', 'ma-50', 'abv', 'price');
+        expect(screenerService.setMaFilter).toHaveBeenCalledWith(USER, 'Value', 'ma-50', 'abv', 'price');
     });
 
     it('refuses an MA relation missing either half', async () => {
@@ -314,7 +312,7 @@ describe('PUT one filter', () => {
     it('routes a flag key to the flag setter', async () => {
         await put('new-high', { enabled: true });
 
-        expect(screenerService.setFlagFilter).toHaveBeenCalledWith(USER_ID, 'Value', 'new-high', { enabled: true });
+        expect(screenerService.setFlagFilter).toHaveBeenCalledWith(USER, 'Value', 'new-high', { enabled: true });
     });
 
     it('refuses a flag body with no enabled key', async () => {
@@ -346,13 +344,13 @@ describe('clearing filters', () => {
         const response = await harness.call('/api/screeners/Value/filters/price', { method: 'DELETE' });
 
         expect(response.body).toEqual({ filters: screener.filters });
-        expect(screenerService.clearFilter).toHaveBeenCalledWith(USER_ID, 'Value', 'price');
+        expect(screenerService.clearFilter).toHaveBeenCalledWith(USER, 'Value', 'price');
     });
 
     it('clears every one', async () => {
         const response = await harness.call('/api/screeners/Value/filters', { method: 'DELETE' });
 
         expect(response.body).toEqual({ filters: screener.filters });
-        expect(screenerService.resetFilters).toHaveBeenCalledWith(USER_ID, 'Value');
+        expect(screenerService.resetFilters).toHaveBeenCalledWith(USER, 'Value');
     });
 });

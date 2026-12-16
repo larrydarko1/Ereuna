@@ -48,8 +48,8 @@ const portfolios: { held: Holdings | null; reads: { userId: string; number: numb
 };
 vi.mock('@/services/portfolio/index.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/services/portfolio/index.js')>()),
-    findHoldings: (userId: ObjectId, number: number) => {
-        portfolios.reads.push({ userId: userId.toHexString(), number });
+    findHoldings: (userId: string, number: number) => {
+        portfolios.reads.push({ userId, number });
         if (portfolios.fail) return Promise.reject(new Error('not primary'));
         return Promise.resolve(portfolios.held);
     },

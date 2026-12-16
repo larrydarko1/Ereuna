@@ -9,7 +9,6 @@
  * second, so a socket gets at most one push a second, however many of its
  * symbols moved in it.
  */
-import { ObjectId } from 'mongodb';
 
 import { BUCKET_MS, QUOTE_TIMEFRAME, type PortfolioValuation } from '@ereuna/shared';
 
@@ -55,7 +54,7 @@ export async function startValuation(
     if (number === null) return;
 
     try {
-        const holdings = await findHoldings(new ObjectId(userId), number);
+        const holdings = await findHoldings(userId, number);
         if (holdings === null || tickets.get(socketId) !== ticket) return;
         const prices = await readTodaysPrices(holdings, Date.now());
         if (tickets.get(socketId) !== ticket) return;
