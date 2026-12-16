@@ -34,6 +34,10 @@ here marks a point in development, and its date is the day the number was set.
   meant to. The boost checked for an asset type the data never stores.
 - The screener no longer lists delisted assets, and its filter ranges and options come
   from listed assets only.
+- A wrong current password or two-factor code in the account settings shows its error
+  and nothing else. The app used to take the refusal for an expired session: it renewed
+  the session and sent the attempt a second time, and signed the user out when the
+  renewal failed.
 
 ## [2026.12.0] - 2026-12-02
 

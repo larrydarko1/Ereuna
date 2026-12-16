@@ -18,7 +18,7 @@
  */
 import axios, { isAxiosError, type AxiosRequestConfig, type AxiosResponse } from 'axios';
 
-import type { AnswerOf, ApiRoute, BodyOf, ParamsOf, QueryOf, SessionUser } from '@ereuna/shared';
+import type { AnswerOf, ApiRoute, BodyOf, ErrorCode, ParamsOf, QueryOf, SessionUser } from '@ereuna/shared';
 import { isErrorCode, isRecord } from '@ereuna/shared';
 
 import { i18n } from '@/i18n';
@@ -43,6 +43,9 @@ type CallOptions<TRoute extends ApiRoute> = (keyof ParamsOf<TRoute> extends neve
     };
 
 const USER_KEY = 'ereuna-user';
+
+/** The auth middleware's refusals of the access token: the only 401s a refresh can cure. */
+const SESSION_CODES: ReadonlySet<string> = new Set(['MISSING_TOKEN', 'INVALID_TOKEN'] satisfies ErrorCode[]);
 
 const sessionListeners = new Set<() => void>();
 
@@ -234,8 +237,12 @@ api.interceptors.response.use(
         // session, and refreshing on it would turn one bad password into a
         // pointless round trip.
         const isAuthRoute = original?.url?.startsWith('/auth/') === true;
+        // The same holds outside /auth/: a wrong current password or two-factor
+        // code is a 401 too, and refreshing would re-send the attempt, or sign
+        // the user out when the refresh fails.
+        const tokenRefused = SESSION_CODES.has(String(errorBody(err)?.['error']));
 
-        if (status === 401 && original !== undefined && original._retry !== true && !isAuthRoute) {
+        if (status === 401 && tokenRefused && original !== undefined && original._retry !== true && !isAuthRoute) {
             original._retry = true;
             const token = await silentRefresh();
             if (token !== null) {
