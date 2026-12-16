@@ -1,4 +1,5 @@
 /** The nightly run. */
+import { config } from '@/lib/config.js';
 import { logger } from '@/lib/logger.js';
 import { applyDividends, applySplits } from '@/organize/corporate-actions.js';
 import { updateDailyMetrics } from '@/organize/daily-metrics.js';
@@ -122,7 +123,9 @@ async function runSteps(): Promise<RunSummary> {
         );
     }
 
-    await step('fundamentals', () => updateFundamentals(universe), 0);
+    // Valuations still run, on the statements already stored
+    if (config.tiingo.fundamentals) await step('fundamentals', () => updateFundamentals(universe), 0);
+    else logger.info('Fundamentals skipped: TIINGO_FUNDAMENTALS is false');
     await step('metrics', () => updateDailyMetrics(universe), 0);
     await step('valuations', () => updateValuations(), 0);
     await step('marketStats', () => updateMarketStats(), undefined);

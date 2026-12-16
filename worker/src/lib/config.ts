@@ -23,6 +23,11 @@ const Env = z
         TIINGO_KEY: z.string().default(''),
         // Paced to across every process; the Power plan allows 10,000, less a margin for requests Tiingo counts a moment later than they were sent
         TIINGO_REQUESTS_PER_HOUR: z.coerce.number().int().positive().default(9_500),
+        // Fundamentals is a paid add-on; without it every stock's request is refused and still counted
+        TIINGO_FUNDAMENTALS: z
+            .enum(['true', 'false'])
+            .default('true')
+            .transform((value) => value === 'true'),
 
         PROBE_PORT: z.coerce.number().int().positive().default(9093),
     })
@@ -57,6 +62,7 @@ export const config = {
         retries: 3, // Total attempts per request, with exponential back-off between them
         concurrency: 8, // Simultaneous vendor requests. The per-ticker statements endpoint is called once per stock a night
         requestsPerHour: parsed.TIINGO_REQUESTS_PER_HOUR, // Every request sent, retries included, is paced to this
+        fundamentals: parsed.TIINGO_FUNDAMENTALS,
     },
 
     stream: {

@@ -312,7 +312,7 @@ TIINGO_KEY=            # required by the ingestor, and by the worker unless WORK
 ```
 
 Optional overrides: `MONGO_URI`, `MONGO_DB`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`, `TIINGO_URL`,
-`TIINGO_REQUESTS_PER_HOUR`, `PORT`, `CORS_ORIGIN`, `LOG_LEVEL`, `WORKER_ROLE`. In production the
+`TIINGO_REQUESTS_PER_HOUR`, `TIINGO_FUNDAMENTALS`, `PORT`, `CORS_ORIGIN`, `LOG_LEVEL`, `WORKER_ROLE`. In production the
 schema rejects any value that's still a recognisable dev placeholder, rather than quietly booting
 with it.
 
@@ -320,6 +320,11 @@ with it.
 worker process shares, counted in Redis, so a nightly and a backfill running together can't
 overspend it. After a 429 none of them sends anything for an hour, and the backfill stops where
 it is; running it again picks up from there.
+
+`TIINGO_FUNDAMENTALS=false` is for a key without Tiingo's Fundamentals add-on. The nightly then
+skips the statements step and keeps the ones already stored, which the valuations go on reading.
+Left `true` without the add-on, every stock's request is refused and still counted, about two
+hours of the allowance a night.
 
 ## Architecture
 
@@ -407,7 +412,8 @@ dividends → weekly → delist → fundamentals → metrics → valuations → 
 holidays → prune. Each step is isolated, so one vendor outage costs one step and not
 the run. The delisting scan is skipped on a night the price step failed, and refuses to
 retire more than 5% of the universe at once, since only a price outage silences that many
-symbols. Statements are fetched for stocks only, since nothing else files them, and
+symbols. Statements are fetched for stocks only, since nothing else files them (and not at all
+with `TIINGO_FUNDAMENTALS=false`), and
 crypto is left out on purpose (see [What the market data covers](#what-the-market-data-covers)).
 
 ### Database notes
