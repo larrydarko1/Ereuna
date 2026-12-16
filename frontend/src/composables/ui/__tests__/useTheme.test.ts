@@ -118,6 +118,7 @@ describe('syncTheme', () => {
 
     it('leaves the local theme alone when the account has none', async () => {
         setSessionUser(user);
+        mock.on('PATCH /api/preferences', preferences('catpuccin'));
         applyTheme('catpuccin');
         mock.on('GET /api/preferences', preferences(null));
 
@@ -128,6 +129,7 @@ describe('syncTheme', () => {
 
     it('leaves the local theme alone when the account cannot be read', async () => {
         setSessionUser(user);
+        mock.on('PATCH /api/preferences', preferences('catpuccin'));
         applyTheme('catpuccin');
         mock.server.use(http.get(`${ORIGIN}/api/preferences`, () => HttpResponse.error()));
 

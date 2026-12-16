@@ -359,6 +359,7 @@ describe('Screener', () => {
     it('exports the hidden list through the same walk as any other list', async () => {
         api.on('GET /api/preferences', preferences({ hiddenSymbols: ['TSLA'] }));
         api.on('GET /api/screeners/hidden/results', page(['TSLA']));
+        api.on('GET /api/charts/TSLA/profile', assetProfile({ symbol: 'TSLA', name: 'Tesla', exchange: 'NASDAQ' }));
         const anchor = document.createElement('a');
         vi.spyOn(anchor, 'click').mockImplementation(() => {});
         vi.spyOn(document, 'createElement').mockImplementation((tag: string) =>
