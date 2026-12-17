@@ -43,7 +43,7 @@ beforeEach(() => {
 
 describe('getChartSeries', () => {
     it('carries the series through, tagged with what was asked for', async () => {
-        const result = await getChartSeries(USER_ID, 'AAPL', 'daily');
+        const result = await getChartSeries(USER_ID.toHexString(), 'AAPL', 'daily');
         expect(result.symbol).toBe('AAPL');
         expect(result.timeframe).toBe('daily');
         expect(result.candles).toHaveLength(300);
@@ -51,12 +51,12 @@ describe('getChartSeries', () => {
 
     it('passes the paging option down to the bar read', async () => {
         const before = new Date('2026-01-01T00:00:00.000Z');
-        await getChartSeries(USER_ID, 'AAPL', 'weekly', { before });
+        await getChartSeries(USER_ID.toHexString(), 'AAPL', 'weekly', { before });
         expect(state.barArgs[0]).toEqual(['AAPL', 'weekly', { before }]);
     });
 
     it('overlays the four default averages when the user has configured none', async () => {
-        const result = await getChartSeries(USER_ID, 'AAPL', 'daily');
+        const result = await getChartSeries(USER_ID.toHexString(), 'AAPL', 'daily');
         expect(result.overlays.map((o) => `${o.type}${o.period}`)).toEqual(['SMA10', 'SMA20', 'SMA50', 'SMA200']);
     });
 
@@ -64,7 +64,7 @@ describe('getChartSeries', () => {
         state.preferences = {
             chartSettings: { indicators: { daily: [{ type: 'EMA', period: 9, visible: true }] } },
         };
-        const result = await getChartSeries(USER_ID, 'AAPL', 'daily');
+        const result = await getChartSeries(USER_ID.toHexString(), 'AAPL', 'daily');
         expect(result.overlays.map((o) => `${o.type}${o.period}`)).toEqual(['EMA9']);
     });
 
@@ -74,7 +74,7 @@ describe('getChartSeries', () => {
         state.preferences = {
             chartSettings: { indicators: { daily: [{ type: 'EMA', period: 9, visible: true }] } },
         };
-        const result = await getChartSeries(USER_ID, 'AAPL', 'weekly');
+        const result = await getChartSeries(USER_ID.toHexString(), 'AAPL', 'weekly');
         expect(result.overlays.map((o) => `${o.type}${o.period}`)).toEqual(['SMA10', 'SMA20', 'SMA50', 'SMA200']);
     });
 
@@ -89,12 +89,12 @@ describe('getChartSeries', () => {
                 },
             },
         };
-        const result = await getChartSeries(USER_ID, 'AAPL', 'daily');
+        const result = await getChartSeries(USER_ID.toHexString(), 'AAPL', 'daily');
         expect(result.overlays).toHaveLength(1);
     });
 
     it('computes each overlay server-side, rather than sending the window twice', async () => {
-        const result = await getChartSeries(USER_ID, 'AAPL', 'daily');
+        const result = await getChartSeries(USER_ID.toHexString(), 'AAPL', 'daily');
         const tenDay = result.overlays.find((o) => o.period === 10);
         expect(tenDay?.points.length).toBeGreaterThan(0);
         expect(tenDay?.points.at(-1)?.value).toBeCloseTo(394.5, 6);
@@ -102,7 +102,7 @@ describe('getChartSeries', () => {
 
     it('produces an empty overlay when there are fewer bars than the period', async () => {
         state.series = rising(3);
-        const result = await getChartSeries(USER_ID, 'AAPL', 'daily');
+        const result = await getChartSeries(USER_ID.toHexString(), 'AAPL', 'daily');
         expect(result.overlays.every((o) => o.points.length === 0)).toBe(true);
     });
 });

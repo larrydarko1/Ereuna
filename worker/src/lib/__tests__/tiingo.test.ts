@@ -41,6 +41,8 @@ const BASE = config.tiingo.baseUrl;
 
 /** Every request MSW saw, so the assertions can read the URL and the headers. */
 const seen: Request[] = [];
+/** Requests no handler answered; the client may retry or swallow the failure, so the test checks the list. */
+const unanswered: string[] = [];
 const server = setupServer();
 
 /** One row of the market-wide endpoint, with every field the client keeps. */
@@ -67,6 +69,9 @@ const lastUrl = (): URL => new URL(lastRequest().url);
 beforeAll(() => {
     server.listen({ onUnhandledRequest: 'error' });
     server.events.on('request:start', ({ request }) => seen.push(request));
+    server.events.on('request:unhandled', ({ request }) => {
+        unanswered.push(`${request.method} ${new URL(request.url).pathname}`);
+    });
 });
 
 beforeEach(() => {
@@ -78,6 +83,8 @@ beforeEach(() => {
 
 afterEach(() => {
     server.resetHandlers();
+    const missed = unanswered.splice(0);
+    if (missed.length > 0) throw new Error(`No test answered ${missed.join(', ')}`);
 });
 
 afterAll(() => {

@@ -117,6 +117,7 @@ beforeEach(() => {
     localStorage.clear();
     document.body.innerHTML = '';
     socket.reset();
+    api.on('GET /api/market/holidays', { holidays: [] });
 });
 
 describe('Portfolio', () => {

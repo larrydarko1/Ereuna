@@ -44,21 +44,21 @@ beforeEach(() => {
 
 describe('setRangeFilter', () => {
     it("writes the pair under the filter's storage field, not its url key", async () => {
-        await setRangeFilter(USER_ID, 'Growth', 'pe', { min: 5, max: 20 });
+        await setRangeFilter(USER_ID.toHexString(), 'Growth', 'pe', { min: 5, max: 20 });
         expect(updateOf()['$set']).toMatchObject({ 'filters.PE': [5, 20] });
     });
 
     it('fills the omitted side from the data, so a one-sided range needs no prior knowledge', async () => {
-        await setRangeFilter(USER_ID, 'Growth', 'pe', { max: 15 });
+        await setRangeFilter(USER_ID.toHexString(), 'Growth', 'pe', { max: 15 });
         expect(updateOf()['$set']).toMatchObject({ 'filters.PE': [0, 15] });
 
         db.current = fakeDb({ Screeners: [{ _id: new ObjectId() }] });
-        await setRangeFilter(USER_ID, 'Growth', 'pe', { min: 15 });
+        await setRangeFilter(USER_ID.toHexString(), 'Growth', 'pe', { min: 15 });
         expect(updateOf()['$set']).toMatchObject({ 'filters.PE': [15, 100] });
     });
 
     it('refuses a range with neither side', async () => {
-        await expect(setRangeFilter(USER_ID, 'Growth', 'pe', {})).rejects.toMatchObject({
+        await expect(setRangeFilter(USER_ID.toHexString(), 'Growth', 'pe', {})).rejects.toMatchObject({
             code: 'FILTER_RANGE_INVALID',
             params: { filter: 'pe' },
         });
@@ -68,26 +68,26 @@ describe('setRangeFilter', () => {
         ['inverted', { min: 20, max: 5 }],
         ['collapsed to a point', { min: 5, max: 5 }],
     ])('refuses a range that is %s', async (_label, input) => {
-        await expect(setRangeFilter(USER_ID, 'Growth', 'pe', input)).rejects.toMatchObject({
+        await expect(setRangeFilter(USER_ID.toHexString(), 'Growth', 'pe', input)).rejects.toMatchObject({
             code: 'FILTER_RANGE_INVALID',
         });
     });
 
     it('refuses a filter key from another family', async () => {
-        await expect(setRangeFilter(USER_ID, 'Growth', 'sectors', { min: 1 })).rejects.toMatchObject({
+        await expect(setRangeFilter(USER_ID.toHexString(), 'Growth', 'sectors', { min: 1 })).rejects.toMatchObject({
             code: 'UNKNOWN_SCREENER_FILTER',
             params: { filter: 'sectors' },
         });
     });
 
     it('drops the cached results', async () => {
-        await setRangeFilter(USER_ID, 'Growth', 'pe', { min: 5, max: 20 });
+        await setRangeFilter(USER_ID.toHexString(), 'Growth', 'pe', { min: 5, max: 20 });
         expect(cache.invalidated).toEqual([USER_ID.toHexString()]);
     });
 
     it('refuses a screener that does not exist', async () => {
         db.current.of('Screeners').results.findOneAndUpdate = null;
-        await expect(setRangeFilter(USER_ID, 'Nope', 'pe', { min: 1, max: 2 })).rejects.toMatchObject({
+        await expect(setRangeFilter(USER_ID.toHexString(), 'Nope', 'pe', { min: 1, max: 2 })).rejects.toMatchObject({
             code: 'SCREENER_NOT_FOUND',
         });
     });
@@ -95,29 +95,29 @@ describe('setRangeFilter', () => {
 
 describe('setEnumFilter', () => {
     it('writes the selected values under the storage field', async () => {
-        await setEnumFilter(USER_ID, 'Growth', 'sectors', ['Technology']);
+        await setEnumFilter(USER_ID.toHexString(), 'Growth', 'sectors', ['Technology']);
         expect(updateOf()['$set']).toMatchObject({ 'filters.Sectors': ['Technology'] });
     });
 
     it('de-duplicates the selection', async () => {
-        await setEnumFilter(USER_ID, 'Growth', 'sectors', ['Technology', 'Technology']);
+        await setEnumFilter(USER_ID.toHexString(), 'Growth', 'sectors', ['Technology', 'Technology']);
         expect(updateOf()['$set']).toMatchObject({ 'filters.Sectors': ['Technology'] });
     });
 
     it('refuses a value outside the option set, so it cannot silently match nothing', async () => {
-        await expect(setEnumFilter(USER_ID, 'Growth', 'sectors', ['Atlantis'])).rejects.toMatchObject({
+        await expect(setEnumFilter(USER_ID.toHexString(), 'Growth', 'sectors', ['Atlantis'])).rejects.toMatchObject({
             code: 'INVALID_FILTER_OPTION',
             params: { filter: 'sectors' },
         });
     });
 
     it('accepts an empty selection', async () => {
-        await setEnumFilter(USER_ID, 'Growth', 'sectors', []);
+        await setEnumFilter(USER_ID.toHexString(), 'Growth', 'sectors', []);
         expect(updateOf()['$set']).toMatchObject({ 'filters.Sectors': [] });
     });
 
     it('refuses a key from another family', async () => {
-        await expect(setEnumFilter(USER_ID, 'Growth', 'pe', [])).rejects.toMatchObject({
+        await expect(setEnumFilter(USER_ID.toHexString(), 'Growth', 'pe', [])).rejects.toMatchObject({
             code: 'UNKNOWN_SCREENER_FILTER',
         });
     });
@@ -125,17 +125,17 @@ describe('setEnumFilter', () => {
 
 describe('setDateFilter', () => {
     it('writes the span as a pair of strings', async () => {
-        await setDateFilter(USER_ID, 'Growth', 'ipo-date', { from: '2000-01-01', to: '2010-01-01' });
+        await setDateFilter(USER_ID.toHexString(), 'Growth', 'ipo-date', { from: '2000-01-01', to: '2010-01-01' });
         expect(updateOf()['$set']).toMatchObject({ 'filters.IPO': ['2000-01-01', '2010-01-01'] });
     });
 
     it('fills the omitted side from the data', async () => {
-        await setDateFilter(USER_ID, 'Growth', 'ipo-date', { to: '2010-01-01' });
+        await setDateFilter(USER_ID.toHexString(), 'Growth', 'ipo-date', { to: '2010-01-01' });
         expect(updateOf()['$set']).toMatchObject({ 'filters.IPO': [bounds.date.min, '2010-01-01'] });
     });
 
     it('refuses a span with neither side', async () => {
-        await expect(setDateFilter(USER_ID, 'Growth', 'ipo-date', {})).rejects.toMatchObject({
+        await expect(setDateFilter(USER_ID.toHexString(), 'Growth', 'ipo-date', {})).rejects.toMatchObject({
             code: 'FILTER_RANGE_INVALID',
         });
     });
@@ -144,13 +144,15 @@ describe('setDateFilter', () => {
         ['inverted', { from: '2010-01-01', to: '2000-01-01' }],
         ['collapsed to a day', { from: '2010-01-01', to: '2010-01-01' }],
     ])('refuses a span that is %s', async (_label, input) => {
-        await expect(setDateFilter(USER_ID, 'Growth', 'ipo-date', input)).rejects.toMatchObject({
+        await expect(setDateFilter(USER_ID.toHexString(), 'Growth', 'ipo-date', input)).rejects.toMatchObject({
             code: 'FILTER_RANGE_INVALID',
         });
     });
 
     it('refuses a key from another family', async () => {
-        await expect(setDateFilter(USER_ID, 'Growth', 'pe', { from: '2000-01-01' })).rejects.toMatchObject({
+        await expect(
+            setDateFilter(USER_ID.toHexString(), 'Growth', 'pe', { from: '2000-01-01' }),
+        ).rejects.toMatchObject({
             code: 'UNKNOWN_SCREENER_FILTER',
         });
     });
@@ -158,12 +160,12 @@ describe('setDateFilter', () => {
 
 describe('setMaFilter', () => {
     it('writes the relation as one token', async () => {
-        await setMaFilter(USER_ID, 'Growth', 'ma-50', 'abv', '200');
+        await setMaFilter(USER_ID.toHexString(), 'Growth', 'ma-50', 'abv', '200');
         expect(updateOf()['$set']).toMatchObject({ 'filters.MA50': 'abv200' });
     });
 
     it('compares against the price as well as another average', async () => {
-        await setMaFilter(USER_ID, 'Growth', 'ma-50', 'blw', 'price');
+        await setMaFilter(USER_ID.toHexString(), 'Growth', 'ma-50', 'blw', 'price');
         expect(updateOf()['$set']).toMatchObject({ 'filters.MA50': 'blwprice' });
     });
 
@@ -171,20 +173,20 @@ describe('setMaFilter', () => {
         ['an unknown direction', 'sideways', '200'],
         ['an unknown target', 'abv', '9999'],
     ])('refuses %s', async (_label, direction, target) => {
-        await expect(setMaFilter(USER_ID, 'Growth', 'ma-50', direction, target)).rejects.toMatchObject({
+        await expect(setMaFilter(USER_ID.toHexString(), 'Growth', 'ma-50', direction, target)).rejects.toMatchObject({
             code: 'INVALID_FILTER_OPTION',
         });
     });
 
     it('refuses an average compared against itself', async () => {
-        await expect(setMaFilter(USER_ID, 'Growth', 'ma-50', 'abv', '50')).rejects.toMatchObject({
+        await expect(setMaFilter(USER_ID.toHexString(), 'Growth', 'ma-50', 'abv', '50')).rejects.toMatchObject({
             code: 'INVALID_FILTER_OPTION',
             params: { filter: 'ma-50' },
         });
     });
 
     it('refuses a key from another family', async () => {
-        await expect(setMaFilter(USER_ID, 'Growth', 'pe', 'abv', '200')).rejects.toMatchObject({
+        await expect(setMaFilter(USER_ID.toHexString(), 'Growth', 'pe', 'abv', '200')).rejects.toMatchObject({
             code: 'UNKNOWN_SCREENER_FILTER',
         });
     });
@@ -192,12 +194,12 @@ describe('setMaFilter', () => {
 
 describe('setFlagFilter', () => {
     it.each([true, false])('writes the flag as %s', async (enabled) => {
-        await setFlagFilter(USER_ID, 'Growth', 'new-high', { enabled });
+        await setFlagFilter(USER_ID.toHexString(), 'Growth', 'new-high', { enabled });
         expect(updateOf()['$set']).toMatchObject({ 'filters.NewHigh': enabled });
     });
 
     it('refuses a key from another family', async () => {
-        await expect(setFlagFilter(USER_ID, 'Growth', 'pe', { enabled: true })).rejects.toMatchObject({
+        await expect(setFlagFilter(USER_ID.toHexString(), 'Growth', 'pe', { enabled: true })).rejects.toMatchObject({
             code: 'UNKNOWN_SCREENER_FILTER',
         });
     });
@@ -211,30 +213,32 @@ describe('clearFilter', () => {
         ['an MA filter', 'ma-50', 'filters.MA50'],
         ['a flag filter', 'new-high', 'filters.NewHigh'],
     ])('unsets %s by resolving its field across every family', async (_label, key, field) => {
-        await clearFilter(USER_ID, 'Growth', key);
+        await clearFilter(USER_ID.toHexString(), 'Growth', key);
         expect(updateOf()['$unset']).toEqual({ [field]: '' });
     });
 
     it('refuses an unknown key', async () => {
-        await expect(clearFilter(USER_ID, 'Growth', 'not-a-filter')).rejects.toMatchObject({
+        await expect(clearFilter(USER_ID.toHexString(), 'Growth', 'not-a-filter')).rejects.toMatchObject({
             code: 'UNKNOWN_SCREENER_FILTER',
         });
     });
 
     it('refuses a screener that does not exist', async () => {
         db.current.of('Screeners').results.findOneAndUpdate = null;
-        await expect(clearFilter(USER_ID, 'Nope', 'pe')).rejects.toMatchObject({ code: 'SCREENER_NOT_FOUND' });
+        await expect(clearFilter(USER_ID.toHexString(), 'Nope', 'pe')).rejects.toMatchObject({
+            code: 'SCREENER_NOT_FOUND',
+        });
     });
 
     it('drops the cached results', async () => {
-        await clearFilter(USER_ID, 'Growth', 'pe');
+        await clearFilter(USER_ID.toHexString(), 'Growth', 'pe');
         expect(cache.invalidated).toHaveLength(1);
     });
 });
 
 describe('resetFilters', () => {
     it('unsets every filter field and nothing else', async () => {
-        await resetFilters(USER_ID, 'Growth');
+        await resetFilters(USER_ID.toHexString(), 'Growth');
         const unset = Object.keys(recordAt(updateOf(), '$unset'));
 
         expect(unset).toHaveLength(ALL_FILTER_FIELDS.length);
@@ -242,17 +246,17 @@ describe('resetFilters', () => {
     });
 
     it('cannot touch a document field outside `filters`', async () => {
-        await resetFilters(USER_ID, 'Growth');
+        await resetFilters(USER_ID.toHexString(), 'Growth');
         for (const key of Object.keys(recordAt(updateOf(), '$unset'))) expect(key.startsWith('filters.')).toBe(true);
     });
 
     it('refuses a screener that does not exist', async () => {
         db.current.of('Screeners').results.findOneAndUpdate = null;
-        await expect(resetFilters(USER_ID, 'Nope')).rejects.toMatchObject({ code: 'SCREENER_NOT_FOUND' });
+        await expect(resetFilters(USER_ID.toHexString(), 'Nope')).rejects.toMatchObject({ code: 'SCREENER_NOT_FOUND' });
     });
 
     it('drops the cached results', async () => {
-        await resetFilters(USER_ID, 'Growth');
+        await resetFilters(USER_ID.toHexString(), 'Growth');
         expect(cache.invalidated).toHaveLength(1);
     });
 });

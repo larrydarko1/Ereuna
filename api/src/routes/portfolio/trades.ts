@@ -7,7 +7,6 @@
  * Mounted with `mergeParams` so `:number` from the parent router is visible here.
  */
 import { Router } from 'express';
-import { ObjectId } from 'mongodb';
 import type { z } from 'zod';
 
 import { portfolioParam, tradeBody, tradePageSchema, tradeParams, tradeRowSchema, tradesQuery } from '@ereuna/shared';
@@ -60,7 +59,7 @@ router.patch(
         const trade = await portfolioService.updateTrade(
             authedUserId(req),
             req.params.number,
-            new ObjectId(req.params.id),
+            req.params.id,
             toTradeFields(req.body),
         );
         send(res, tradeRowSchema, trade);
@@ -70,7 +69,7 @@ router.patch(
 router.delete(
     '/:id',
     ...validated({ params: tradeParams }, async (req, res): Promise<void> => {
-        await portfolioService.deleteTrade(authedUserId(req), req.params.number, new ObjectId(req.params.id));
+        await portfolioService.deleteTrade(authedUserId(req), req.params.number, req.params.id);
         res.status(204).end();
     }),
 );

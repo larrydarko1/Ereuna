@@ -99,7 +99,7 @@ beforeEach(() => {
 describe('listPortfolios', () => {
     it('returns only the slots the user has actually used', async () => {
         db.current = fakeDb({ Portfolios: [portfolio()], Positions: [] });
-        const rows = await listPortfolios(USER_ID);
+        const rows = await listPortfolios(USER_ID.toHexString());
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({ number: 0, cash: 1_000, baseValue: 10_000, positionCount: 0 });
     });
@@ -109,20 +109,20 @@ describe('listPortfolios', () => {
             Portfolios: [portfolio({ number: 0 }), portfolio({ number: 1 })],
             Positions: [{ _id: 1, count: 4 }],
         });
-        const rows = await listPortfolios(USER_ID);
+        const rows = await listPortfolios(USER_ID.toHexString());
         expect(rows.map((row) => row.positionCount)).toEqual([0, 4]);
     });
 
     it('scopes both reads to the user', async () => {
         db.current = fakeDb({ Portfolios: [], Positions: [] });
-        await listPortfolios(USER_ID);
+        await listPortfolios(USER_ID.toHexString());
         expect(db.current.of('Portfolios').filters[0]).toEqual({ userId: USER_ID });
         expect(at(db.current.of('Positions').filters, 0, 0)).toEqual({ $match: { userId: USER_ID } });
     });
 
     it('returns nothing for a user with no portfolios', async () => {
         db.current = fakeDb({ Portfolios: [], Positions: [] });
-        await expect(listPortfolios(USER_ID)).resolves.toEqual([]);
+        await expect(listPortfolios(USER_ID.toHexString())).resolves.toEqual([]);
     });
 });
 
@@ -143,7 +143,7 @@ describe('getPortfolio', () => {
 describe('setBaseValue', () => {
     it('writes the denominator and re-derives every percentage from it', async () => {
         db.current = fakeDb({ Portfolios: [portfolio()] });
-        await expect(setBaseValue(USER_ID, 0, 50_000)).resolves.toBe(50_000);
+        await expect(setBaseValue(USER_ID.toHexString(), 0, 50_000)).resolves.toBe(50_000);
 
         expect(setOf()['baseValue']).toBe(50_000);
         expect(calls.rebuilt).toEqual([[USER_ID.toHexString(), 0]]);
@@ -151,7 +151,7 @@ describe('setBaseValue', () => {
 
     it('opens the slot first, so a first deposit needs no separate create step', async () => {
         db.current = fakeDb({ Portfolios: [portfolio()] });
-        await setBaseValue(USER_ID, 0, 1);
+        await setBaseValue(USER_ID.toHexString(), 0, 1);
         expect(db.current.of('Portfolios').writes[0]?.method).toBe('findOneAndUpdate');
     });
 });
@@ -162,10 +162,10 @@ describe('each write to a slot', () => {
     });
 
     it.each([
-        ['setBaseValue', () => setBaseValue(USER_ID, 0, 1)],
-        ['setLeverage', () => setLeverage(USER_ID, 0, 2)],
-        ['setDefaultCommission', () => setDefaultCommission(USER_ID, 0, 1)],
-        ['setBenchmarks', () => setBenchmarks(USER_ID, 0, ['SPY'])],
+        ['setBaseValue', () => setBaseValue(USER_ID.toHexString(), 0, 1)],
+        ['setLeverage', () => setLeverage(USER_ID.toHexString(), 0, 2)],
+        ['setDefaultCommission', () => setDefaultCommission(USER_ID.toHexString(), 0, 1)],
+        ['setBenchmarks', () => setBenchmarks(USER_ID.toHexString(), 0, ['SPY'])],
     ])('%s runs as one transaction, every write in it', async (_name, write) => {
         await write();
         expect(calls.transactions).toBe(1);
@@ -180,7 +180,7 @@ describe('setLeverage', () => {
     });
 
     it('replays the existing log against the new ratio before writing it', async () => {
-        await setLeverage(USER_ID, 0, 2);
+        await setLeverage(USER_ID.toHexString(), 0, 2);
         expect(calls.validated).toEqual([{ leverage: 2 }]);
         expect(setOf()['leverage']).toBe(2);
         expect(calls.rebuilt).toHaveLength(1);
@@ -188,7 +188,9 @@ describe('setLeverage', () => {
 
     it('refuses a ratio the existing log could not have been executed at', async () => {
         state.logViolation = new AppError(422, 'INSUFFICIENT_BUYING_POWER', 'short');
-        await expect(setLeverage(USER_ID, 0, 1)).rejects.toMatchObject({ code: 'INSUFFICIENT_BUYING_POWER' });
+        await expect(setLeverage(USER_ID.toHexString(), 0, 1)).rejects.toMatchObject({
+            code: 'INSUFFICIENT_BUYING_POWER',
+        });
         expect(db.current.of('Portfolios').writes.some((w) => w.method === 'updateOne')).toBe(false);
     });
 
@@ -196,22 +198,24 @@ describe('setLeverage', () => {
         ['below one', 0.5],
         ['above the configured ceiling', config.limits.maxLeverage + 1],
     ])('refuses a ratio %s', async (_label, leverage) => {
-        await expect(setLeverage(USER_ID, 0, leverage)).rejects.toMatchObject({
+        await expect(setLeverage(USER_ID.toHexString(), 0, leverage)).rejects.toMatchObject({
             code: 'VALIDATION_FAILED',
             status: 422,
         });
     });
 
     it('accepts exactly one and exactly the ceiling', async () => {
-        await expect(setLeverage(USER_ID, 0, 1)).resolves.toBe(1);
-        await expect(setLeverage(USER_ID, 0, config.limits.maxLeverage)).resolves.toBe(config.limits.maxLeverage);
+        await expect(setLeverage(USER_ID.toHexString(), 0, 1)).resolves.toBe(1);
+        await expect(setLeverage(USER_ID.toHexString(), 0, config.limits.maxLeverage)).resolves.toBe(
+            config.limits.maxLeverage,
+        );
     });
 });
 
 describe('setDefaultCommission', () => {
     it('writes the default without replaying anything — settled trades keep their own number', async () => {
         db.current = fakeDb({ Portfolios: [portfolio()] });
-        await expect(setDefaultCommission(USER_ID, 0, 4.95)).resolves.toBe(4.95);
+        await expect(setDefaultCommission(USER_ID.toHexString(), 0, 4.95)).resolves.toBe(4.95);
         expect(setOf()['defaultCommission']).toBe(4.95);
         expect(calls.rebuilt).toEqual([]);
     });
@@ -223,29 +227,33 @@ describe('setBenchmarks', () => {
     });
 
     it('checks every symbol before the write, so none can silently produce no series', async () => {
-        await setBenchmarks(USER_ID, 0, ['SPY', 'QQQ']);
+        await setBenchmarks(USER_ID.toHexString(), 0, ['SPY', 'QQQ']);
         expect(calls.assets).toEqual(['SPY', 'QQQ']);
         expect(setOf()['benchmarks']).toEqual(['SPY', 'QQQ']);
     });
 
     it('de-duplicates', async () => {
-        await expect(setBenchmarks(USER_ID, 0, ['SPY', 'SPY'])).resolves.toEqual(['SPY']);
+        await expect(setBenchmarks(USER_ID.toHexString(), 0, ['SPY', 'SPY'])).resolves.toEqual(['SPY']);
     });
 
     it('refuses a symbol the market data does not know, and writes nothing', async () => {
         state.unknownSymbols = new Set(['NOPE']);
-        await expect(setBenchmarks(USER_ID, 0, ['NOPE'])).rejects.toMatchObject({ code: 'ASSET_NOT_FOUND' });
+        await expect(setBenchmarks(USER_ID.toHexString(), 0, ['NOPE'])).rejects.toMatchObject({
+            code: 'ASSET_NOT_FOUND',
+        });
         expect(db.current.of('Portfolios').writes.some((w) => w.method === 'updateOne')).toBe(false);
     });
 
     it('refuses more than the configured maximum, before it looks any of them up', async () => {
         const many = Array.from({ length: config.limits.benchmarksPerPortfolio + 1 }, (_u, i) => `S${i}`);
-        await expect(setBenchmarks(USER_ID, 0, many)).rejects.toMatchObject({ code: 'BENCHMARK_LIMIT_REACHED' });
+        await expect(setBenchmarks(USER_ID.toHexString(), 0, many)).rejects.toMatchObject({
+            code: 'BENCHMARK_LIMIT_REACHED',
+        });
         expect(calls.assets).toEqual([]);
     });
 
     it('accepts an empty list, which clears them', async () => {
-        await expect(setBenchmarks(USER_ID, 0, [])).resolves.toEqual([]);
+        await expect(setBenchmarks(USER_ID.toHexString(), 0, [])).resolves.toEqual([]);
     });
 });
 
@@ -308,7 +316,7 @@ describe('applyDeclaredState', () => {
 describe('deletePortfolio', () => {
     it('deletes the slot and everything derived from it', async () => {
         db.current = fakeDb({ Portfolios: [portfolio()] });
-        await deletePortfolio(USER_ID, 0);
+        await deletePortfolio(USER_ID.toHexString(), 0);
 
         expect(db.current.of('Portfolios').writes[0]?.args[0]).toEqual({ userId: USER_ID, number: 0 });
         expect(db.current.of('Positions').writes[0]?.args[0]).toEqual({ userId: USER_ID, portfolioNumber: 0 });
@@ -317,7 +325,7 @@ describe('deletePortfolio', () => {
 
     it('deletes all three in one transaction, so a slot never comes back with its old trades', async () => {
         db.current = fakeDb({ Portfolios: [portfolio()] });
-        await deletePortfolio(USER_ID, 0);
+        await deletePortfolio(USER_ID.toHexString(), 0);
 
         expect(calls.transactions).toBe(1);
         expect(writeOptions('Portfolios', 'Positions', 'Trades')).toEqual([
@@ -331,7 +339,7 @@ describe('deletePortfolio', () => {
         db.current = fakeDb({ Portfolios: [] });
         db.current.of('Portfolios').results.deleteOne = { acknowledged: true, deletedCount: 0 };
 
-        await expect(deletePortfolio(USER_ID, 3)).rejects.toMatchObject({ code: 'PORTFOLIO_NOT_FOUND' });
+        await expect(deletePortfolio(USER_ID.toHexString(), 3)).rejects.toMatchObject({ code: 'PORTFOLIO_NOT_FOUND' });
         expect(db.current.of('Trades').writes).toEqual([]);
     });
 });

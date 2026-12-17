@@ -65,6 +65,7 @@ export function mockApi(): ApiMock {
     const server = setupServer();
     const problems: string[] = [];
     const checking = new Set<Promise<void>>();
+    const unanswered: string[] = [];
     // Each request's body, read as it starts: by the time it is answered, the handler may have consumed it.
     // An entry leaves when its request is answered, not between tests: a fire-and-forget write a test
     // started can be answered after the test ends, and must still be checked with what it sent
@@ -78,6 +79,10 @@ export function mockApi(): ApiMock {
             .finally(() => checking.delete(settled));
         checking.add(settled);
     };
+
+    server.events.on('request:unhandled', ({ request }) => {
+        unanswered.push(`${request.method} ${new URL(request.url).pathname}`);
+    });
 
     server.events.on('request:start', ({ request, requestId }) => {
         const url = new URL(request.url);
@@ -122,6 +127,9 @@ export function mockApi(): ApiMock {
         server.resetHandlers();
         calls.length = 0;
         await Promise.all(checking);
+        // The request already failed, but the app may catch that and carry on: the test must not
+        const missed = unanswered.splice(0);
+        if (missed.length > 0) throw new Error(`No test answered ${missed.join(', ')}: mock it with on()`);
         const found = problems.splice(0);
         if (found.length > 0) throw new Error(`The mocked API broke the API contract:\n${found.join('\n')}`);
     });

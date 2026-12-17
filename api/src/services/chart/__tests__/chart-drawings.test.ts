@@ -33,7 +33,7 @@ beforeEach(() => {
 
 describe('getDrawings', () => {
     it('reads by user, symbol and timeframe together', async () => {
-        await getDrawings(USER_ID, 'AAPL', 'daily');
+        await getDrawings(USER_ID.toHexString(), 'AAPL', 'daily');
         expect(db.current.of('ChartDrawings').filters[0]).toEqual({
             userId: USER_ID,
             symbol: 'AAPL',
@@ -43,24 +43,24 @@ describe('getDrawings', () => {
 
     it('answers an empty set for a chart with nothing saved', async () => {
         db.current.of('ChartDrawings').results.findOne = null;
-        await expect(getDrawings(USER_ID, 'AAPL', 'daily')).resolves.toEqual(empty());
+        await expect(getDrawings(USER_ID.toHexString(), 'AAPL', 'daily')).resolves.toEqual(empty());
     });
 
     it('gives every kind a list, so the client never has to check for undefined', async () => {
         db.current.of('ChartDrawings').results.findOne = null;
-        const drawings = await getDrawings(USER_ID, 'AAPL', 'daily');
+        const drawings = await getDrawings(USER_ID.toHexString(), 'AAPL', 'daily');
         for (const kind of DRAWING_KINDS) expect(drawings[kind]).toEqual([]);
     });
 
     it('returns what was saved', async () => {
         db.current = fakeDb({ ChartDrawings: [{ drawings: withOne() }] });
-        await expect(getDrawings(USER_ID, 'AAPL', 'daily')).resolves.toEqual(withOne());
+        await expect(getDrawings(USER_ID.toHexString(), 'AAPL', 'daily')).resolves.toEqual(withOne());
     });
 });
 
 describe('saveDrawings', () => {
     it('upserts the set against the one chart', async () => {
-        await saveDrawings(USER_ID, 'AAPL', 'daily', withOne());
+        await saveDrawings(USER_ID.toHexString(), 'AAPL', 'daily', withOne());
         const [filter, update, options] = db.current.of('ChartDrawings').writes[0]?.args ?? [];
 
         expect(filter).toEqual({ userId: USER_ID, symbol: 'AAPL', timeframe: 'daily' });
@@ -69,25 +69,25 @@ describe('saveDrawings', () => {
     });
 
     it('stamps the creation time only on insert', async () => {
-        await saveDrawings(USER_ID, 'AAPL', 'daily', withOne());
+        await saveDrawings(USER_ID.toHexString(), 'AAPL', 'daily', withOne());
         expect(db.current.of('ChartDrawings').writes[0]?.args[1]).toMatchObject({
             $setOnInsert: { userId: USER_ID, symbol: 'AAPL', timeframe: 'daily', createdAt: anyOf(Date) },
         });
     });
 
     it('deletes the document rather than storing an empty set', async () => {
-        await expect(saveDrawings(USER_ID, 'AAPL', 'daily', empty())).resolves.toEqual(empty());
+        await expect(saveDrawings(USER_ID.toHexString(), 'AAPL', 'daily', empty())).resolves.toEqual(empty());
         expect(db.current.of('ChartDrawings').writes.map((w) => w.method)).toEqual(['deleteOne']);
     });
 
     it('returns what it stored', async () => {
-        await expect(saveDrawings(USER_ID, 'AAPL', 'daily', withOne())).resolves.toEqual(withOne());
+        await expect(saveDrawings(USER_ID.toHexString(), 'AAPL', 'daily', withOne())).resolves.toEqual(withOne());
     });
 });
 
 describe('clearDrawings', () => {
     it("deletes the one chart's document", async () => {
-        await clearDrawings(USER_ID, 'AAPL', 'daily');
+        await clearDrawings(USER_ID.toHexString(), 'AAPL', 'daily');
         expect(db.current.of('ChartDrawings').writes[0]?.args[0]).toEqual({
             userId: USER_ID,
             symbol: 'AAPL',
@@ -97,6 +97,6 @@ describe('clearDrawings', () => {
 
     it('is a no-op rather than a 404 when there was nothing saved', async () => {
         db.current.of('ChartDrawings').results.deleteOne = { acknowledged: true, deletedCount: 0 };
-        await expect(clearDrawings(USER_ID, 'AAPL', 'daily')).resolves.toBeUndefined();
+        await expect(clearDrawings(USER_ID.toHexString(), 'AAPL', 'daily')).resolves.toBeUndefined();
     });
 });

@@ -41,7 +41,7 @@ const Env = z
     })
     .refine((env) => env.NODE_ENV !== 'production' || env.TIINGO_URL.startsWith('wss://'), {
         path: ['TIINGO_URL'],
-        message: 'must be a wss:// address in production',
+        error: 'must be a wss:// address in production',
     });
 
 // https://www.tiingo.com/documentation/websockets/equity-realtime-stock-data

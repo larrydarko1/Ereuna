@@ -20,7 +20,7 @@ type SocketStub = {
     reset: () => void;
 };
 
-export const connected = ref(true);
+const connected = ref(true);
 
 export const socket: SocketStub = (() => {
     const handlers = new Map<string, Set<Handler>>();

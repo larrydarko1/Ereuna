@@ -1,11 +1,16 @@
 /**
  * portfolio-crud — the portfolio slot itself: base value, leverage, commission,
- * benchmarks and deletion. Nothing here writes a trade, and the log is deleted
- * only with its slot; everything that
- * changes what the log *means* ends in a rebuild, because a portfolio's stored
- * numbers are only ever a replay of its trades under the current settings.
+ * benchmarks and deletion.
+ * Owns: listing slots, changing their settings, and deleting one with its log.
+ * Does NOT own: the trades (portfolio-trades.ts), the replay after a change
+ * (portfolio-rebuild.ts) or the transaction (portfolio-write.ts).
+ *
+ * Nothing here writes a trade, and the log is deleted only with its slot.
+ * Everything that changes what the log *means* ends in a rebuild, because a
+ * portfolio's stored numbers are only ever a replay of its trades under the
+ * current settings.
  */
-import type { ClientSession, Collection, ObjectId, WithId } from 'mongodb';
+import { ObjectId, type ClientSession, type Collection, type WithId } from 'mongodb';
 
 import type {
     PortfolioDoc,
@@ -41,13 +46,14 @@ export type DeclaredState = {
  * one document, and `GET /api/portfolios` returning one row is the truthful
  * answer rather than ten empty ones.
  */
-export async function listPortfolios(userId: ObjectId): Promise<PortfolioRow[]> {
+export async function listPortfolios(userId: string): Promise<PortfolioRow[]> {
+    const userObjectId = new ObjectId(userId);
     const [portfolios, counts] = await Promise.all([
-        collection().find({ userId }).sort({ number: 1 }).toArray(),
+        collection().find({ userId: userObjectId }).sort({ number: 1 }).toArray(),
         getDb()
             .collection<PositionDoc>('Positions')
             .aggregate<{ _id: number; count: number }>([
-                { $match: { userId } },
+                { $match: { userId: userObjectId } },
                 { $group: { _id: '$portfolioNumber', count: { $sum: 1 } } },
             ])
             .toArray(),
@@ -90,33 +96,44 @@ export async function findPortfolio(
  * not move when a trade settles, and setting it re-bases every percentage in
  * the stats, which is why the rebuild runs afterwards.
  */
-export async function setBaseValue(userId: ObjectId, number: number, baseValue: number): Promise<number> {
-    await writePortfolio(userId, number, async ({ session }) => {
-        await collection().updateOne({ userId, number }, { $set: { baseValue, updatedAt: new Date() } }, { session });
-        await rebuild(userId, number, session);
+export async function setBaseValue(userId: string, number: number, baseValue: number): Promise<number> {
+    const userObjectId = new ObjectId(userId);
+    await writePortfolio(userObjectId, number, async ({ session }) => {
+        await collection().updateOne(
+            { userId: userObjectId, number },
+            { $set: { baseValue, updatedAt: new Date() } },
+            { session },
+        );
+        await rebuild(userObjectId, number, session);
     });
     return baseValue;
 }
 
-export async function setLeverage(userId: ObjectId, number: number, leverage: number): Promise<number> {
+export async function setLeverage(userId: string, number: number, leverage: number): Promise<number> {
+    const userObjectId = new ObjectId(userId);
     if (leverage < 1 || leverage > config.limits.maxLeverage) {
         throw new AppError(422, 'VALIDATION_FAILED', 'leverage out of range', {
             params: { min: 1, max: config.limits.maxLeverage },
         });
     }
 
-    await writePortfolio(userId, number, async ({ session }) => {
-        await validateLog(await readTrades(userId, number, { session }), leverage);
-        await collection().updateOne({ userId, number }, { $set: { leverage, updatedAt: new Date() } }, { session });
-        await rebuild(userId, number, session);
+    await writePortfolio(userObjectId, number, async ({ session }) => {
+        await validateLog(await readTrades(userObjectId, number, { session }), leverage);
+        await collection().updateOne(
+            { userId: userObjectId, number },
+            { $set: { leverage, updatedAt: new Date() } },
+            { session },
+        );
+        await rebuild(userObjectId, number, session);
     });
     return leverage;
 }
 
-export async function setDefaultCommission(userId: ObjectId, number: number, commission: number): Promise<number> {
-    await writePortfolio(userId, number, async ({ session }) => {
+export async function setDefaultCommission(userId: string, number: number, commission: number): Promise<number> {
+    const userObjectId = new ObjectId(userId);
+    await writePortfolio(userObjectId, number, async ({ session }) => {
         await collection().updateOne(
-            { userId, number },
+            { userId: userObjectId, number },
             { $set: { defaultCommission: commission, updatedAt: new Date() } },
             { session },
         );
@@ -175,7 +192,8 @@ export async function applyDeclaredState(
     await collection().updateOne({ userId, number }, { $set: { ...set, updatedAt: new Date() } }, { session });
 }
 
-export async function setBenchmarks(userId: ObjectId, number: number, symbols: readonly string[]): Promise<string[]> {
+export async function setBenchmarks(userId: string, number: number, symbols: readonly string[]): Promise<string[]> {
+    const userObjectId = new ObjectId(userId);
     if (symbols.length > config.limits.benchmarksPerPortfolio) {
         throw new AppError(422, 'BENCHMARK_LIMIT_REACHED', 'too many benchmarks', {
             params: { max: config.limits.benchmarksPerPortfolio },
@@ -187,9 +205,9 @@ export async function setBenchmarks(userId: ObjectId, number: number, symbols: r
     const unique = [...new Set(symbols)];
     await Promise.all(unique.map((symbol) => getAsset(symbol)));
 
-    await writePortfolio(userId, number, async ({ session }) => {
+    await writePortfolio(userObjectId, number, async ({ session }) => {
         await collection().updateOne(
-            { userId, number },
+            { userId: userObjectId, number },
             { $set: { benchmarks: unique, updatedAt: new Date() } },
             { session },
         );
@@ -201,14 +219,19 @@ export async function setBenchmarks(userId: ObjectId, number: number, symbols: r
  * Delete a portfolio and everything derived from it, together: a slot deleted
  * without its trades would get them back the next time it is used.
  */
-export async function deletePortfolio(userId: ObjectId, number: number): Promise<void> {
+export async function deletePortfolio(userId: string, number: number): Promise<void> {
+    const userObjectId = new ObjectId(userId);
     const db = getDb();
     await runPortfolioTransaction(async (session) => {
-        const result = await collection().deleteOne({ userId, number }, { session });
+        const result = await collection().deleteOne({ userId: userObjectId, number }, { session });
         if (result.deletedCount === 0) throw new AppError(404, 'PORTFOLIO_NOT_FOUND', `portfolio ${number} not found`);
 
-        await db.collection<PositionDoc>('Positions').deleteMany({ userId, portfolioNumber: number }, { session });
-        await db.collection<TradeDoc>('Trades').deleteMany({ userId, portfolioNumber: number }, { session });
+        await db
+            .collection<PositionDoc>('Positions')
+            .deleteMany({ userId: userObjectId, portfolioNumber: number }, { session });
+        await db
+            .collection<TradeDoc>('Trades')
+            .deleteMany({ userId: userObjectId, portfolioNumber: number }, { session });
     });
 }
 

@@ -59,7 +59,7 @@ vi.mock('@/lib/logger.js', () => ({
 
 const { config } = await import('@/lib/config.js');
 
-let runSession: typeof import('@/tiingo.js').runSession;
+let runSession: typeof import('@/ingest/tiingo.js').runSession;
 
 // The vendor's documented frames: https://www.tiingo.com/documentation/websockets/equity-realtime-stock-data
 const ACK = JSON.stringify({
@@ -99,7 +99,7 @@ beforeEach(async () => {
     // The counters are registered at import against a process-global registry
     register.clear();
     vi.resetModules();
-    ({ runSession } = await import('@/tiingo.js'));
+    ({ runSession } = await import('@/ingest/tiingo.js'));
 });
 
 afterEach(() => {

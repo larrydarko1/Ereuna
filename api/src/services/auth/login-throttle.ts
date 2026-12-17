@@ -1,10 +1,14 @@
 /**
- * Per-account login throttling (OWASP: throttle before locking).
- * The per-IP token bucket in lib/rate-limiters.ts is the first line of defence;
- * this is the second. Failures are counted in Redis under a stable per-account
- * identifier, so an attacker rotating IPs against one account still hits the
- * wall — and locks stay short and escalate gradually, so a hard lockout cannot
- * be weaponised to deny a real user service.
+ * login-throttle — per-account login throttling (OWASP: throttle before locking).
+ * Owns: counting failed logins per account in Redis, and the lock they earn.
+ * Does NOT own: the per-IP limit in front of every route (lib/rate-limiters.ts),
+ * or checking the password (auth-tokens.ts).
+ *
+ * The per-IP token bucket is the first line of defence; this is the second.
+ * Failures are counted in Redis under a stable per-account identifier, so an
+ * attacker rotating IPs against one account still hits the wall — and locks
+ * stay short and escalate gradually, so a hard lockout cannot be weaponised to
+ * deny a real user service.
  * Policy:
  *   failures 1–4   → no delay
  *   failures 5–9   → exponential backoff lock: 2^(n-4) seconds (2 s … 32 s)

@@ -1,4 +1,3 @@
-import { ObjectId } from 'mongodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { tradeBody } from '@ereuna/shared';
@@ -20,7 +19,6 @@ vi.mock('@/services/portfolio/index.js', () => service);
 const { router, toTradeFields } = await import('@/routes/portfolio/trades.js');
 
 const USER = '507f1f77bcf86cd799439011';
-const USER_ID = new ObjectId(USER);
 const ID = '507f191e810c19729de860ea';
 
 const buy = {
@@ -74,7 +72,7 @@ describe('GET the blotter', () => {
         const response = await harness.call('/api/portfolios/2/trades');
 
         expect(response.status).toBe(200);
-        expect(service.getTradePage).toHaveBeenCalledWith(USER_ID, 2, { page: 1, limit: 50, symbol: undefined });
+        expect(service.getTradePage).toHaveBeenCalledWith(USER, 2, { page: 1, limit: 50, symbol: undefined });
     });
 
     it('refuses a slot number past the configured count', async () => {
@@ -91,7 +89,7 @@ describe('POST a trade', () => {
         const response = await harness.call('/api/portfolios/0/trades', json(buy));
 
         expect(response.status).toBe(201);
-        expect(service.addTrade).toHaveBeenCalledWith(USER_ID, 0, expect.objectContaining({ symbol: 'AAPL' }));
+        expect(service.addTrade).toHaveBeenCalledWith(USER, 0, expect.objectContaining({ symbol: 'AAPL' }));
     });
 
     it('accepts a cash movement with no instrument', async () => {
@@ -169,7 +167,7 @@ describe('PATCH a trade', () => {
         const response = await harness.call(`/api/portfolios/1/trades/${ID}`, json(buy, 'PATCH'));
 
         expect(response.status).toBe(200);
-        expect(service.updateTrade).toHaveBeenCalledWith(USER_ID, 1, new ObjectId(ID), anything());
+        expect(service.updateTrade).toHaveBeenCalledWith(USER, 1, ID, anything());
     });
 
     it('refuses an id that is not an ObjectId', async () => {

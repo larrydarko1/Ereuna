@@ -1,5 +1,10 @@
 /**
  * portfolio-rebuild — replay a portfolio's trade log, and refuse it or persist it.
+ * Owns: reading the log, proving a candidate log, and writing the positions,
+ * cash, history and statistics a replay yields.
+ * Does NOT own: the replay arithmetic (utils/portfolio-replay.ts) or which
+ * trades change (portfolio-trades.ts).
+ *
  * Positions, cash, value history and statistics are all projections of `Trades`.
  * Every mutation ends here: the log is read once, replayed in memory by the
  * pure helpers in `utils/`, and the result is written back. Nothing is

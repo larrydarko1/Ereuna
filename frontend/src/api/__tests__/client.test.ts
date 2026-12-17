@@ -197,6 +197,43 @@ describe('the 401 retry', () => {
         expect(refreshes).toBe(0);
     });
 
+    it('does not refresh when the API refuses a password the user typed', async () => {
+        setAccessToken('live');
+        let refreshes = 0;
+        let served = 0;
+        mock.server.use(
+            http.post(`${ORIGIN}/api/auth/refresh`, () => {
+                refreshes += 1;
+                return HttpResponse.json({ accessToken: 'fresh' });
+            }),
+            http.patch(`${ORIGIN}/api/account/password`, () => {
+                served += 1;
+                return HttpResponse.json({ error: 'INCORRECT_PASSWORD' }, { status: 401 });
+            }),
+        );
+
+        await expect(api.patch('/account/password', {})).rejects.toBeDefined();
+        expect(refreshes).toBe(0);
+        expect(served).toBe(1);
+    });
+
+    it('refreshes when the request went out with no token at all', async () => {
+        let served = 0;
+        mock.server.use(
+            http.get(`${ORIGIN}/api/notes`, ({ request }) => {
+                served += 1;
+                if (request.headers.get('authorization') !== 'Bearer fresh') {
+                    return HttpResponse.json({ error: 'MISSING_TOKEN' }, { status: 401 });
+                }
+                return HttpResponse.json(notePage());
+            }),
+        );
+        mock.on('POST /api/auth/refresh', { accessToken: 'fresh' });
+
+        await expect(api.get('/notes')).resolves.toMatchObject({ data: notePage() });
+        expect(served).toBe(2);
+    });
+
     it('sends the user to the sign-in page when the refresh fails too', async () => {
         setAccessToken('stale');
         // Redefined rather than spied — jsdom's `location` has no spyable

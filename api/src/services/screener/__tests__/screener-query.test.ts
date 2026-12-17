@@ -26,7 +26,7 @@ const db: { current: DbStub } = { current: fakeDb() };
 vi.mock('@/lib/db.js', () => ({ getDb: () => db.current }));
 
 const latest: { bySymbol: Map<string, Quote>; asked: string[][] } = { bySymbol: new Map(), asked: [] };
-vi.mock('@/services/market/market-quotes.js', () => ({
+vi.mock('@/services/market/index.js', () => ({
     quotes: (symbols: readonly string[]) => {
         latest.asked.push([...symbols]);
         return Promise.resolve(symbols.flatMap((symbol) => latest.bySymbol.get(symbol) ?? []));
@@ -75,7 +75,7 @@ describe('the query one screener’s filters build', () => {
         hiddenSymbols: string[] = [],
     ): Promise<Record<string, unknown>> => {
         db.current = fakeDb({ Screeners: [screener('One', filters)], AssetInfo: [{ items: [], total: [] }] });
-        await runIncludedScreeners(USER_ID, { page: 1, limit: 10, hiddenSymbols });
+        await runIncludedScreeners(USER_ID.toHexString(), { page: 1, limit: 10, hiddenSymbols });
         return matchStage();
     };
 
@@ -152,7 +152,7 @@ describe('runIncludedScreeners', () => {
     it('answers nothing at all when no screener is switched on', async () => {
         db.current = fakeDb({ Screeners: [] });
 
-        await expect(runIncludedScreeners(USER_ID, { page: 1, limit: 10 })).resolves.toEqual({
+        await expect(runIncludedScreeners(USER_ID.toHexString(), { page: 1, limit: 10 })).resolves.toEqual({
             items: [],
             total: 0,
             page: 1,
@@ -166,7 +166,7 @@ describe('runIncludedScreeners', () => {
      * tagged branch and the branches are grouped back together by symbol.
      */
     it('runs one tagged branch per screener and unions them', async () => {
-        await runIncludedScreeners(USER_ID, { page: 1, limit: 10 });
+        await runIncludedScreeners(USER_ID.toHexString(), { page: 1, limit: 10 });
 
         const stages = pipeline();
         const tags = JSON.stringify(stages);
@@ -177,7 +177,7 @@ describe('runIncludedScreeners', () => {
     });
 
     it('leads with the symbols the most screeners agreed on', async () => {
-        await runIncludedScreeners(USER_ID, { page: 1, limit: 10 });
+        await runIncludedScreeners(USER_ID.toHexString(), { page: 1, limit: 10 });
 
         expect(stage('$sort')).toEqual({ matches: -1, Symbol: 1 });
     });
@@ -190,7 +190,7 @@ describe('runIncludedScreeners', () => {
             AssetInfo: [{ items: [], total: [] }],
         });
 
-        await runIncludedScreeners(USER_ID, { page: 1, limit: 10, hiddenSymbols: ['AAPL'] });
+        await runIncludedScreeners(USER_ID.toHexString(), { page: 1, limit: 10, hiddenSymbols: ['AAPL'] });
 
         expect(matchStage()).toEqual({ ...LISTED, Symbol: { $nin: ['AAPL'] } });
     });
@@ -198,7 +198,9 @@ describe('runIncludedScreeners', () => {
 
 describe('runHiddenSymbols', () => {
     it('reads nothing when nothing is hidden', async () => {
-        await expect(runHiddenSymbols(USER_ID, { page: 1, limit: 10, hiddenSymbols: [] })).resolves.toEqual({
+        await expect(
+            runHiddenSymbols(USER_ID.toHexString(), { page: 1, limit: 10, hiddenSymbols: [] }),
+        ).resolves.toEqual({
             items: [],
             total: 0,
             page: 1,
@@ -207,13 +209,13 @@ describe('runHiddenSymbols', () => {
     });
 
     it('queries the hidden symbols as full rows', async () => {
-        await runHiddenSymbols(USER_ID, { page: 1, limit: 10, hiddenSymbols: ['AAPL', 'MSFT'] });
+        await runHiddenSymbols(USER_ID.toHexString(), { page: 1, limit: 10, hiddenSymbols: ['AAPL', 'MSFT'] });
 
         expect(matchStage()).toEqual({ ...LISTED, Symbol: { $in: ['AAPL', 'MSFT'] } });
     });
 
     it('projects the columns the account asked for, and refuses anything else', async () => {
-        await runHiddenSymbols(USER_ID, {
+        await runHiddenSymbols(USER_ID.toHexString(), {
             page: 1,
             limit: 10,
             hiddenSymbols: ['AAPL'],
@@ -227,7 +229,7 @@ describe('runHiddenSymbols', () => {
     // A new account stores no columns and the table heads the defaults, so a
     // projection of nothing left every cell under them empty, price included
     it('projects the default columns for an account that chose none', async () => {
-        await runHiddenSymbols(USER_ID, { page: 1, limit: 10, hiddenSymbols: ['AAPL'], columns: [] });
+        await runHiddenSymbols(USER_ID.toHexString(), { page: 1, limit: 10, hiddenSymbols: ['AAPL'], columns: [] });
 
         for (const column of ['TimeSeries.close', 'MarketCapitalization', 'PERatio', 'todaychange', 'AvgVolume1M']) {
             expect(projectStage()).toHaveProperty([column], 1);
@@ -238,7 +240,7 @@ describe('runHiddenSymbols', () => {
     // literally named `0`. Nothing has one, so the column arrived empty and the
     // whole array rode along with it, one `{}` per quarter.
     it('rebuilds an array-indexed column instead of projecting its dotted path', async () => {
-        await runHiddenSymbols(USER_ID, {
+        await runHiddenSymbols(USER_ID.toHexString(), {
             page: 1,
             limit: 10,
             hiddenSymbols: ['AAPL'],
@@ -258,7 +260,7 @@ describe('runHiddenSymbols', () => {
     });
 
     it('reads several fields of one quarter off a single element', async () => {
-        await runHiddenSymbols(USER_ID, {
+        await runHiddenSymbols(USER_ID.toHexString(), {
             page: 1,
             limit: 10,
             hiddenSymbols: ['AAPL'],
@@ -288,7 +290,7 @@ describe('runHiddenSymbols', () => {
             ],
         });
 
-        const page = await runHiddenSymbols(USER_ID, {
+        const page = await runHiddenSymbols(USER_ID.toHexString(), {
             page: 1,
             limit: 10,
             hiddenSymbols: ['AAPL'],
@@ -308,7 +310,7 @@ describe('runHiddenSymbols', () => {
     });
 
     it('cuts the page before reshaping it, so only the returned rows are projected', async () => {
-        await runHiddenSymbols(USER_ID, { page: 1, limit: 10, hiddenSymbols: ['AAPL'] });
+        await runHiddenSymbols(USER_ID.toHexString(), { page: 1, limit: 10, hiddenSymbols: ['AAPL'] });
 
         const stages = pipeline().map((entry) => Object.keys(isRecord(entry) ? entry : {})[0]);
         expect(stages.indexOf('$limit')).toBeLessThan(stages.indexOf('$project'));
@@ -326,7 +328,7 @@ describe('the latest price', () => {
     });
 
     const hidden = (columns: string[]): ReturnType<typeof runHiddenSymbols> =>
-        runHiddenSymbols(USER_ID, { page: 1, limit: 10, hiddenSymbols: ['AAPL', 'MSFT'], columns });
+        runHiddenSymbols(USER_ID.toHexString(), { page: 1, limit: 10, hiddenSymbols: ['AAPL', 'MSFT'], columns });
 
     beforeEach(() => {
         db.current = fakeDb({

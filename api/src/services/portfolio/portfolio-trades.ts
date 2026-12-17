@@ -1,12 +1,16 @@
 /**
  * portfolio-trades — the write path for the trade log.
+ * Owns: listing, adding, editing, deleting and replacing trades.
+ * Does NOT own: replaying the log (portfolio-rebuild.ts) or the transaction a
+ * write runs in (portfolio-write.ts).
+ *
  * Every mutation follows the same three steps: build the candidate log, replay
  * it to prove it still makes sense, then write and rebuild. Validating the
  * candidate rather than the current balance is what makes back-dating correct —
  * a trade inserted before existing ones is checked against the state that
  * actually preceded it, not against today's cash.
  */
-import type { ClientSession, Collection, ObjectId, WithId } from 'mongodb';
+import { ObjectId, type ClientSession, type Collection, type WithId } from 'mongodb';
 
 import type { PortfolioDoc, TradeAction, TradeDoc, TradePage, TradeRow } from '@ereuna/shared';
 
@@ -38,12 +42,13 @@ export type TradeFields = {
 
 /** The blotter: newest first, which is the order the index on (userId, portfolioNumber, tradeDate) serves. */
 export async function getTradePage(
-    userId: ObjectId,
+    userId: string,
     portfolioNumber: number,
     options: { page: number; limit: number; symbol?: string },
 ): Promise<TradePage> {
+    const userObjectId = new ObjectId(userId);
     const { page, limit, symbol } = options;
-    const filter = { userId, portfolioNumber, ...(symbol !== undefined ? { symbol } : {}) };
+    const filter = { userId: userObjectId, portfolioNumber, ...(symbol !== undefined ? { symbol } : {}) };
 
     const [items, total] = await Promise.all([
         collection()
@@ -58,12 +63,13 @@ export async function getTradePage(
     return { items: items.map(toTradeRow), total, page, limit };
 }
 
-export async function addTrade(userId: ObjectId, portfolioNumber: number, input: TradeFields): Promise<TradeRow> {
+export async function addTrade(userId: string, portfolioNumber: number, input: TradeFields): Promise<TradeRow> {
+    const userObjectId = new ObjectId(userId);
     assertNotFuture(input.tradeDate);
     if (input.symbol !== null) await getAsset(input.symbol);
 
-    return writePortfolio(userId, portfolioNumber, async ({ session, portfolio }) => {
-        const existing = await readTrades(userId, portfolioNumber, { session });
+    return writePortfolio(userObjectId, portfolioNumber, async ({ session, portfolio }) => {
+        const existing = await readTrades(userObjectId, portfolioNumber, { session });
         if (existing.length >= config.limits.tradesPerPortfolio) {
             throw new AppError(422, 'TRADE_LIMIT_REACHED', 'portfolio is at the trade limit', {
                 params: { max: config.limits.tradesPerPortfolio },
@@ -73,44 +79,55 @@ export async function addTrade(userId: ObjectId, portfolioNumber: number, input:
         const candidate: ReplayTrade = { ...settle(input, portfolio), createdAt: new Date() };
         await validateLog([...existing, candidate], portfolio.leverage);
 
-        const result = await collection().insertOne({ userId, portfolioNumber, ...candidate }, { session });
-        await rebuild(userId, portfolioNumber, session);
+        const result = await collection().insertOne(
+            { userId: userObjectId, portfolioNumber, ...candidate },
+            { session },
+        );
+        await rebuild(userObjectId, portfolioNumber, session);
 
-        return toTradeRow({ _id: result.insertedId, userId, portfolioNumber, ...candidate });
+        return toTradeRow({ _id: result.insertedId, userId: userObjectId, portfolioNumber, ...candidate });
     });
 }
 
 export async function updateTrade(
-    userId: ObjectId,
+    userId: string,
     portfolioNumber: number,
-    tradeId: ObjectId,
+    tradeId: string,
     input: TradeFields,
 ): Promise<TradeRow> {
+    const userObjectId = new ObjectId(userId);
+    const tradeObjectId = new ObjectId(tradeId);
     assertNotFuture(input.tradeDate);
     if (input.symbol !== null) await getAsset(input.symbol);
 
-    return writePortfolio(userId, portfolioNumber, async ({ session, portfolio }) => {
-        const original = await getTrade(userId, portfolioNumber, tradeId, session);
-        const existing = await readTrades(userId, portfolioNumber, { session });
+    return writePortfolio(userObjectId, portfolioNumber, async ({ session, portfolio }) => {
+        const original = await getTrade(userObjectId, portfolioNumber, tradeObjectId, session);
+        const existing = await readTrades(userObjectId, portfolioNumber, { session });
         const fields = settle(input, portfolio);
         const edited: ReplayTrade = { ...fields, createdAt: original.createdAt };
-        await validateLog([...withoutTrade(existing, tradeId), edited], portfolio.leverage);
+        await validateLog([...withoutTrade(existing, tradeObjectId), edited], portfolio.leverage);
 
-        await collection().updateOne({ _id: tradeId, userId, portfolioNumber }, { $set: fields }, { session });
-        await rebuild(userId, portfolioNumber, session);
+        await collection().updateOne(
+            { _id: tradeObjectId, userId: userObjectId, portfolioNumber },
+            { $set: fields },
+            { session },
+        );
+        await rebuild(userObjectId, portfolioNumber, session);
 
         return toTradeRow({ ...original, ...fields });
     });
 }
 
-export async function deleteTrade(userId: ObjectId, portfolioNumber: number, tradeId: ObjectId): Promise<void> {
-    await writePortfolio(userId, portfolioNumber, async ({ session, portfolio }) => {
-        await getTrade(userId, portfolioNumber, tradeId, session);
-        const existing = await readTrades(userId, portfolioNumber, { session });
-        await validateLog(withoutTrade(existing, tradeId), portfolio.leverage);
+export async function deleteTrade(userId: string, portfolioNumber: number, tradeId: string): Promise<void> {
+    const userObjectId = new ObjectId(userId);
+    const tradeObjectId = new ObjectId(tradeId);
+    await writePortfolio(userObjectId, portfolioNumber, async ({ session, portfolio }) => {
+        await getTrade(userObjectId, portfolioNumber, tradeObjectId, session);
+        const existing = await readTrades(userObjectId, portfolioNumber, { session });
+        await validateLog(withoutTrade(existing, tradeObjectId), portfolio.leverage);
 
-        await collection().deleteOne({ _id: tradeId, userId, portfolioNumber }, { session });
-        await rebuild(userId, portfolioNumber, session);
+        await collection().deleteOne({ _id: tradeObjectId, userId: userObjectId, portfolioNumber }, { session });
+        await rebuild(userObjectId, portfolioNumber, session);
     });
 }
 
@@ -127,11 +144,12 @@ export async function deleteTrade(userId: ObjectId, portfolioNumber: number, tra
  * recorded it rather than as this engine would recompute it.
  */
 export async function replaceTrades(
-    userId: ObjectId,
+    userId: string,
     portfolioNumber: number,
     inputs: readonly TradeFields[],
     options: { settings?: PortfolioSettings; declared?: DeclaredState } = {},
 ): Promise<number> {
+    const userObjectId = new ObjectId(userId);
     const { settings = {}, declared = {} } = options;
 
     if (inputs.length > config.limits.tradesPerPortfolio) {
@@ -145,9 +163,9 @@ export async function replaceTrades(
     const symbols = [...new Set(inputs.flatMap((input) => (input.symbol === null ? [] : [input.symbol])))];
     await Promise.all(symbols.map((symbol) => getAsset(symbol)));
 
-    return writePortfolio(userId, portfolioNumber, async ({ session }) => {
-        await writeSettings(userId, portfolioNumber, settings, session);
-        const portfolio = await getPortfolio(userId, portfolioNumber, { session });
+    return writePortfolio(userObjectId, portfolioNumber, async ({ session }) => {
+        await writeSettings(userObjectId, portfolioNumber, settings, session);
+        const portfolio = await getPortfolio(userObjectId, portfolioNumber, { session });
 
         // `createdAt` follows the file's row order so that same-day rows replay in
         // the order they were exported, which is the order they originally settled.
@@ -158,16 +176,16 @@ export async function replaceTrades(
         }));
         await validateLog(candidates, portfolio.leverage);
 
-        await collection().deleteMany({ userId, portfolioNumber }, { session });
+        await collection().deleteMany({ userId: userObjectId, portfolioNumber }, { session });
         if (candidates.length > 0) {
             await collection().insertMany(
-                candidates.map((trade) => ({ userId, portfolioNumber, ...trade })),
+                candidates.map((trade) => ({ userId: userObjectId, portfolioNumber, ...trade })),
                 { session },
             );
         }
 
-        await rebuild(userId, portfolioNumber, session);
-        await applyDeclaredState(userId, portfolioNumber, declared, session);
+        await rebuild(userObjectId, portfolioNumber, session);
+        await applyDeclaredState(userObjectId, portfolioNumber, declared, session);
 
         return candidates.length;
     });

@@ -42,5 +42,5 @@ export const seriesQuery = timeframeQuery.extend({
 /** PUT /charts/:symbol/drawings — the same shapes a load answers with, so a drawing saved is one a tool can load back. */
 export const drawingsBody = chartDrawingsSchema.refine(
     (drawings) => DRAWING_KINDS.every((kind) => drawings[kind].length <= LIMITS.drawingsPerKind),
-    { message: `At most ${LIMITS.drawingsPerKind} drawings of each kind` },
+    { error: `At most ${LIMITS.drawingsPerKind} drawings of each kind` },
 );

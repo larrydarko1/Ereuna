@@ -8,9 +8,9 @@
  *
  * Owns: the summary, the live valuation's arithmetic, the export.
  * Does NOT own: replaying the log (services/portfolio/portfolio-rebuild.ts),
- * pushing a valuation to a socket (gateway/portfolio-watch.ts).
+ * pushing a valuation to a socket (gateway/portfolio-valuation.ts).
  */
-import type { ObjectId } from 'mongodb';
+import { ObjectId } from 'mongodb';
 
 import type {
     BenchmarkResult,
@@ -40,9 +40,10 @@ export type Holdings = {
 /** What a position is priced at, and whether that is a trade from the session in progress. */
 type Mark = { price: number; live: boolean };
 
-export async function getSummary(userId: ObjectId, number: number): Promise<PortfolioSummary> {
-    const portfolio = await getPortfolio(userId, number);
-    const holdings = await readHoldings(userId, portfolio);
+export async function getSummary(userId: string, number: number): Promise<PortfolioSummary> {
+    const userObjectId = new ObjectId(userId);
+    const portfolio = await getPortfolio(userObjectId, number);
+    const holdings = await readHoldings(userObjectId, portfolio);
     const valuation = valuePortfolio(holdings, new Map());
 
     return {
@@ -53,14 +54,15 @@ export async function getSummary(userId: ObjectId, number: number): Promise<Port
         defaultCommission: portfolio.defaultCommission,
         stats: portfolio.stats,
         valueHistory: portfolio.valueHistory,
-        benchmarks: await benchmarkResults(userId, number, portfolio.benchmarks, valuation.totalPLPercent),
+        benchmarks: await benchmarkResults(userObjectId, number, portfolio.benchmarks, valuation.totalPLPercent),
     };
 }
 
 /** The slot and what it holds, or null for a slot nobody has written to. */
-export async function findHoldings(userId: ObjectId, number: number): Promise<Holdings | null> {
-    const portfolio = await findPortfolio(userId, number);
-    return portfolio === null ? null : readHoldings(userId, portfolio);
+export async function findHoldings(userId: string, number: number): Promise<Holdings | null> {
+    const userObjectId = new ObjectId(userId);
+    const portfolio = await findPortfolio(userObjectId, number);
+    return portfolio === null ? null : readHoldings(userObjectId, portfolio);
 }
 
 /**
@@ -104,8 +106,12 @@ export function valuePortfolio(holdings: Holdings, live: ReadonlyMap<string, num
     };
 }
 
-export async function exportPortfolio(userId: ObjectId, number: number): Promise<PortfolioExport> {
-    const [portfolio, trades] = await Promise.all([getPortfolio(userId, number), readTrades(userId, number)]);
+export async function exportPortfolio(userId: string, number: number): Promise<PortfolioExport> {
+    const userObjectId = new ObjectId(userId);
+    const [portfolio, trades] = await Promise.all([
+        getPortfolio(userObjectId, number),
+        readTrades(userObjectId, number),
+    ]);
 
     return {
         portfolio: {

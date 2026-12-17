@@ -1,5 +1,9 @@
-/** watchlist-crud — create, rename, delete, list and reorder a user's watchlists. */
-import type { Collection, ObjectId, WithId } from 'mongodb';
+/**
+ * watchlist-crud — create, rename, delete, list and reorder a user's watchlists.
+ * Owns: the watchlist documents and their order.
+ * Does NOT own: the symbols inside one (watchlist-tickers.ts).
+ */
+import { ObjectId, type Collection, type WithId } from 'mongodb';
 
 import type { WatchlistDoc, WatchlistSummary } from '@ereuna/shared';
 
@@ -7,8 +11,9 @@ import { AppError } from '@/lib/app-error.js';
 import { config } from '@/lib/config.js';
 import { getDb } from '@/lib/db.js';
 
-export async function listWatchlists(userId: ObjectId): Promise<WatchlistSummary[]> {
-    const docs = await collection().find({ userId }).sort({ position: 1 }).toArray();
+export async function listWatchlists(userId: string): Promise<WatchlistSummary[]> {
+    const userObjectId = new ObjectId(userId);
+    const docs = await collection().find({ userId: userObjectId }).sort({ position: 1 }).toArray();
     return docs.map(toSummary);
 }
 
@@ -18,10 +23,11 @@ export async function getWatchlist(userId: ObjectId, name: string): Promise<With
     return doc;
 }
 
-export async function createWatchlist(userId: ObjectId, name: string): Promise<WatchlistSummary> {
+export async function createWatchlist(userId: string, name: string): Promise<WatchlistSummary> {
+    const userObjectId = new ObjectId(userId);
     const watchlists = collection();
 
-    const count = await watchlists.countDocuments({ userId });
+    const count = await watchlists.countDocuments({ userId: userObjectId });
     if (count >= config.limits.watchlistsPerUser) {
         throw new AppError(422, 'WATCHLIST_LIMIT_REACHED', 'user is at the watchlist limit', {
             params: { max: config.limits.watchlistsPerUser },
@@ -30,7 +36,7 @@ export async function createWatchlist(userId: ObjectId, name: string): Promise<W
 
     const now = new Date();
     const doc: WatchlistDoc = {
-        userId,
+        userId: userObjectId,
         name,
         nameLower: name.toLowerCase(),
         list: [],
@@ -48,10 +54,11 @@ export async function createWatchlist(userId: ObjectId, name: string): Promise<W
     }
 }
 
-export async function renameWatchlist(userId: ObjectId, name: string, newName: string): Promise<WatchlistSummary> {
+export async function renameWatchlist(userId: string, name: string, newName: string): Promise<WatchlistSummary> {
+    const userObjectId = new ObjectId(userId);
     try {
         const updated = await collection().findOneAndUpdate(
-            { userId, nameLower: name.toLowerCase() },
+            { userId: userObjectId, nameLower: name.toLowerCase() },
             { $set: { name: newName, nameLower: newName.toLowerCase(), updatedAt: new Date() } },
             { returnDocument: 'after' },
         );
@@ -64,15 +71,17 @@ export async function renameWatchlist(userId: ObjectId, name: string, newName: s
     }
 }
 
-export async function deleteWatchlist(userId: ObjectId, name: string): Promise<void> {
-    const result = await collection().deleteOne({ userId, nameLower: name.toLowerCase() });
+export async function deleteWatchlist(userId: string, name: string): Promise<void> {
+    const userObjectId = new ObjectId(userId);
+    const result = await collection().deleteOne({ userId: userObjectId, nameLower: name.toLowerCase() });
     if (result.deletedCount === 0) throw new AppError(404, 'WATCHLIST_NOT_FOUND', `watchlist ${name} not found`);
 
-    await compactOrder(userId);
+    await compactOrder(userObjectId);
 }
 
-export async function reorderWatchlists(userId: ObjectId, names: readonly string[]): Promise<WatchlistSummary[]> {
-    const docs = await collection().find({ userId }).sort({ position: 1 }).toArray();
+export async function reorderWatchlists(userId: string, names: readonly string[]): Promise<WatchlistSummary[]> {
+    const userObjectId = new ObjectId(userId);
+    const docs = await collection().find({ userId: userObjectId }).sort({ position: 1 }).toArray();
 
     const wanted = names.map((name) => name.toLowerCase());
     const missing = wanted.filter((name) => !docs.some((doc) => doc.nameLower === name));
@@ -83,7 +92,7 @@ export async function reorderWatchlists(userId: ObjectId, names: readonly string
         ...docs.filter((doc) => !wanted.includes(doc.nameLower)),
     ];
 
-    await writeOrder(userId, ordered);
+    await writeOrder(userObjectId, ordered);
     return listWatchlists(userId);
 }
 

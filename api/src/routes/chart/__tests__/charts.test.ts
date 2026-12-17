@@ -1,4 +1,3 @@
-import { ObjectId } from 'mongodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { asUser, json, quietLogger, serve, type Harness } from '@/__tests__/support/http.js';
@@ -25,7 +24,6 @@ const { router } = await import('@/routes/chart/charts.js');
 const { config } = await import('@/lib/config.js');
 
 const USER = '507f1f77bcf86cd799439011';
-const USER_ID = new ObjectId(USER);
 const POINT = { time: '2026-05-04', price: 88.1, x: 120, y: 340 };
 const TREND_LINE = {
     id: 'tl_1',
@@ -83,13 +81,13 @@ describe('GET /api/charts/:symbol', () => {
         const response = await harness.call('/api/charts/aapl');
 
         expect(response.status).toBe(200);
-        expect(chartService.getChartSeries).toHaveBeenCalledWith(USER_ID, 'AAPL', 'daily', {});
+        expect(chartService.getChartSeries).toHaveBeenCalledWith(USER, 'AAPL', 'daily', {});
     });
 
     it('takes a timeframe and a paging cursor', async () => {
         await harness.call('/api/charts/AAPL?timeframe=intraday1m&before=2026-03-02');
 
-        expect(chartService.getChartSeries).toHaveBeenCalledWith(USER_ID, 'AAPL', 'intraday1m', {
+        expect(chartService.getChartSeries).toHaveBeenCalledWith(USER, 'AAPL', 'intraday1m', {
             before: new Date('2026-03-02'),
         });
     });
@@ -138,7 +136,7 @@ describe('drawings', () => {
         const response = await harness.call('/api/charts/aapl/drawings?timeframe=weekly');
 
         expect(response.body).toEqual(emptyDrawings());
-        expect(chartService.getDrawings).toHaveBeenCalledWith(USER_ID, 'AAPL', 'weekly');
+        expect(chartService.getDrawings).toHaveBeenCalledWith(USER, 'AAPL', 'weekly');
     });
 
     it('stores drawings in the shape the chart tools write', async () => {
@@ -146,7 +144,7 @@ describe('drawings', () => {
         const response = await harness.call('/api/charts/AAPL/drawings', json(body, 'PUT'));
 
         expect(response.status).toBe(200);
-        expect(chartService.saveDrawings).toHaveBeenCalledWith(USER_ID, 'AAPL', 'daily', body);
+        expect(chartService.saveDrawings).toHaveBeenCalledWith(USER, 'AAPL', 'daily', body);
     });
 
     it('refuses an item no tool could load back', async () => {
@@ -176,6 +174,6 @@ describe('drawings', () => {
         const response = await harness.call('/api/charts/AAPL/drawings?timeframe=intraday1hr', { method: 'DELETE' });
 
         expect(response.status).toBe(204);
-        expect(chartService.clearDrawings).toHaveBeenCalledWith(USER_ID, 'AAPL', 'intraday1hr');
+        expect(chartService.clearDrawings).toHaveBeenCalledWith(USER, 'AAPL', 'intraday1hr');
     });
 });

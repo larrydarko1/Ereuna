@@ -1,5 +1,10 @@
 /**
  * auth-recovery — single-use recovery codes.
+ * Owns: generating and hashing a set of codes, signing in with one, and
+ * counting what is left.
+ * Does NOT own: deciding when a set may be issued (auth-totp.ts), or the
+ * session a code opens (auth-tokens.ts).
+ *
  * Ereuna accounts carry no email address, so there is no "email me a reset
  * link" path: recovery codes are the only way back into an account whose
  * authenticator or password is lost. That makes them a credential in their own
@@ -13,7 +18,7 @@
 import crypto from 'crypto';
 
 import argon2 from 'argon2';
-import { type ObjectId } from 'mongodb';
+import { ObjectId } from 'mongodb';
 
 import type { UserDoc } from '@ereuna/shared';
 
@@ -92,10 +97,11 @@ export async function loginWithRecoveryCode(
 }
 
 /** How many codes the user has left, for the account security screen. */
-export async function countRemainingCodes(userId: ObjectId): Promise<number> {
+export async function countRemainingCodes(userId: string): Promise<number> {
+    const userObjectId = new ObjectId(userId);
     const user = await getDb()
         .collection<UserDoc>('Users')
-        .findOne({ _id: userId }, { projection: { recoveryCodeHashes: 1 } });
+        .findOne({ _id: userObjectId }, { projection: { recoveryCodeHashes: 1 } });
     return user?.recoveryCodeHashes.length ?? 0;
 }
 

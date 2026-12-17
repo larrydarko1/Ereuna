@@ -18,7 +18,13 @@ const feed: { sink: Sink | null; last: Map<string, AggregateMessage>; stopped: n
     stopped: 0,
 };
 
-vi.mock('@/gateway/market-feed.js', () => ({
+const closes: {
+    bySymbol: Map<string, number>;
+    reads: { symbols: string[]; before: Date | undefined }[];
+    fail: boolean;
+} = { bySymbol: new Map(), reads: [], fail: false };
+vi.mock('@/services/market/index.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/services/market/index.js')>()),
     startMarketFeed: (sink: Sink) => {
         feed.sink = sink;
         return Promise.resolve();
@@ -27,18 +33,8 @@ vi.mock('@/gateway/market-feed.js', () => ({
         feed.stopped += 1;
         return Promise.resolve();
     },
-}));
-vi.mock('@/lib/last-bucket.js', () => ({
     readLastCandle: (symbol: string, timeframe: string) =>
         Promise.resolve(feed.last.get(`${symbol}:${timeframe}`) ?? null),
-}));
-const closes: {
-    bySymbol: Map<string, number>;
-    reads: { symbols: string[]; before: Date | undefined }[];
-    fail: boolean;
-} = { bySymbol: new Map(), reads: [], fail: false };
-vi.mock('@/services/market/index.js', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('@/services/market/index.js')>()),
     latestCloses: (symbols: readonly string[], options: { before?: Date } = {}) => {
         closes.reads.push({ symbols: [...symbols], before: options.before });
         if (closes.fail) return Promise.reject(new Error('not primary'));
@@ -52,8 +48,8 @@ const portfolios: { held: Holdings | null; reads: { userId: string; number: numb
 };
 vi.mock('@/services/portfolio/index.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/services/portfolio/index.js')>()),
-    findHoldings: (userId: ObjectId, number: number) => {
-        portfolios.reads.push({ userId: userId.toHexString(), number });
+    findHoldings: (userId: string, number: number) => {
+        portfolios.reads.push({ userId, number });
         if (portfolios.fail) return Promise.reject(new Error('not primary'));
         return Promise.resolve(portfolios.held);
     },

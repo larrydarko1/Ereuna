@@ -11,7 +11,7 @@ const db: { current: DbStub } = { current: fakeDb() };
 vi.mock('@/lib/db.js', () => ({ getDb: () => db.current }));
 
 const cache: { invalidated: string[] } = { invalidated: [] };
-vi.mock('@/services/screener/screener-crud.js', () => ({
+vi.mock('@/services/screener/index.js', () => ({
     invalidateResults: (userId: { toHexString: () => string }) => {
         cache.invalidated.push(userId.toHexString());
         return Promise.resolve();
@@ -36,7 +36,7 @@ beforeEach(() => {
 
 describe('getPreferences', () => {
     it('returns exactly the seven interface fields and nothing else', async () => {
-        await expect(getPreferences(USER_ID)).resolves.toEqual({
+        await expect(getPreferences(USER_ID.toHexString())).resolves.toEqual({
             language: 'en',
             theme: null,
             defaultSymbol: 'AAPL',
@@ -48,7 +48,7 @@ describe('getPreferences', () => {
     });
 
     it('projects rather than reading the whole document, so no credential is loaded', async () => {
-        await getPreferences(USER_ID);
+        await getPreferences(USER_ID.toHexString());
         const projection = recordAt(db.current.of('Users').findOne.mock.calls, 0, 1, 'projection');
         expect(Object.keys(projection).sort()).toEqual([
             'chartSettings',
@@ -63,40 +63,46 @@ describe('getPreferences', () => {
 
     it('refuses a user that does not exist', async () => {
         db.current.of('Users').results.findOne = null;
-        await expect(getPreferences(USER_ID)).rejects.toMatchObject({ code: 'USER_NOT_FOUND', status: 404 });
+        await expect(getPreferences(USER_ID.toHexString())).rejects.toMatchObject({
+            code: 'USER_NOT_FOUND',
+            status: 404,
+        });
     });
 });
 
 describe('updatePreferences', () => {
     it('writes only the fields the patch names', async () => {
-        await updatePreferences(USER_ID, { language: 'fr' });
+        await updatePreferences(USER_ID.toHexString(), { language: 'fr' });
         expect(Object.keys(setOf()).sort()).toEqual(['language', 'updatedAt']);
     });
 
     it('writes a null, which is a real value for theme and chart settings', async () => {
-        await updatePreferences(USER_ID, { theme: null });
+        await updatePreferences(USER_ID.toHexString(), { theme: null });
         expect(setOf()).toHaveProperty('theme', null);
     });
 
     it('ignores a field the patch left undefined', async () => {
-        await updatePreferences(USER_ID, { language: 'fr', theme: undefined });
+        await updatePreferences(USER_ID.toHexString(), { language: 'fr', theme: undefined });
         expect(setOf()).not.toHaveProperty('theme');
     });
 
     it('ignores a key that is not a preference at all', async () => {
         // Arrives as JSON would: a known field beside one the type does not have
         const patch = { language: 'fr', passwordHash: 'nope' };
-        await updatePreferences(USER_ID, patch);
+        await updatePreferences(USER_ID.toHexString(), patch);
         expect(setOf()).not.toHaveProperty('passwordHash');
     });
 
     it('reads the preferences back, so the caller gets the whole set', async () => {
-        await expect(updatePreferences(USER_ID, { language: 'fr' })).resolves.toHaveProperty('language', 'en');
+        await expect(updatePreferences(USER_ID.toHexString(), { language: 'fr' })).resolves.toHaveProperty(
+            'language',
+            'en',
+        );
     });
 
     it('refuses when no user matched', async () => {
         db.current.of('Users').results.updateOne = { acknowledged: true, matchedCount: 0, modifiedCount: 0 };
-        await expect(updatePreferences(USER_ID, { language: 'fr' })).rejects.toMatchObject({
+        await expect(updatePreferences(USER_ID.toHexString(), { language: 'fr' })).rejects.toMatchObject({
             code: 'USER_NOT_FOUND',
         });
     });
@@ -104,25 +110,25 @@ describe('updatePreferences', () => {
     // The column selection is part of the screener's projection, so a page
     // cached before the change is missing the column just asked for.
     it('drops the cached result pages when the column selection changes', async () => {
-        await updatePreferences(USER_ID, { screenerColumns: ['PERatio'] });
+        await updatePreferences(USER_ID.toHexString(), { screenerColumns: ['PERatio'] });
         expect(cache.invalidated).toEqual([USER_ID.toHexString()]);
     });
 
     it('leaves them alone for a preference the screener does not read', async () => {
-        await updatePreferences(USER_ID, { theme: 'dark' });
+        await updatePreferences(USER_ID.toHexString(), { theme: 'dark' });
         expect(cache.invalidated).toEqual([]);
     });
 });
 
 describe('hideSymbol', () => {
     it('adds to the set, so hiding twice does not duplicate', async () => {
-        await hideSymbol(USER_ID, 'AAPL');
+        await hideSymbol(USER_ID.toHexString(), 'AAPL');
         expect(db.current.of('Users').writes[0]?.args[1]).toMatchObject({ $addToSet: { hiddenSymbols: 'AAPL' } });
     });
 
     it('returns the hidden set', async () => {
         db.current = fakeDb({ Users: [user({ hiddenSymbols: ['AAPL'] })] });
-        await expect(hideSymbol(USER_ID, 'AAPL')).resolves.toEqual(['AAPL']);
+        await expect(hideSymbol(USER_ID.toHexString(), 'AAPL')).resolves.toEqual(['AAPL']);
     });
 
     /**
@@ -131,23 +137,23 @@ describe('hideSymbol', () => {
      * on appearing in results until the entry expires — the button looked dead.
      */
     it('drops the cached result pages, which were built before the symbol moved', async () => {
-        await hideSymbol(USER_ID, 'AAPL');
+        await hideSymbol(USER_ID.toHexString(), 'AAPL');
         expect(cache.invalidated).toEqual([USER_ID.toHexString()]);
     });
 });
 
 describe('unhideSymbol', () => {
     it('pulls the symbol, which is a no-op when it is not there', async () => {
-        await unhideSymbol(USER_ID, 'AAPL');
+        await unhideSymbol(USER_ID.toHexString(), 'AAPL');
         expect(db.current.of('Users').writes[0]?.args[1]).toMatchObject({ $pull: { hiddenSymbols: 'AAPL' } });
     });
 
     it('returns the hidden set', async () => {
-        await expect(unhideSymbol(USER_ID, 'AAPL')).resolves.toEqual([]);
+        await expect(unhideSymbol(USER_ID.toHexString(), 'AAPL')).resolves.toEqual([]);
     });
 
     it('drops the cached result pages too, so the symbol comes back', async () => {
-        await unhideSymbol(USER_ID, 'AAPL');
+        await unhideSymbol(USER_ID.toHexString(), 'AAPL');
         expect(cache.invalidated).toEqual([USER_ID.toHexString()]);
     });
 });

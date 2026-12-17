@@ -14,8 +14,7 @@ import { closeDb, connectDb } from '@/lib/db.js';
 import { ensureIndexes } from '@/lib/indexes.js';
 import { logger } from '@/lib/logger.js';
 import { closeRedis } from '@/lib/redis.js';
-import { backfill } from '@/organize/backfill.js';
-import { withNightlyLock } from '@/organize/lock.js';
+import { backfill, withNightlyLock } from '@/organize/index.js';
 
 connectDb()
     .then(() => ensureIndexes([...OHLCV_INDEXES, ...REFERENCE_INDEXES]))

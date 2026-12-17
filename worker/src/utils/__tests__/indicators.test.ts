@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { averageDailyVolatility, cagr, changeOver, extremes, macd, rsi, sma } from '@/utils/indicators.js';
+import { emaSeries } from '@ereuna/shared';
+
+import { averageDailyVolatility, cagr, changeOver, extremes, latestSma, macd, rsi } from '@/utils/indicators.js';
 
 /** An ascending series, oldest first — the order every function here expects. */
 const rising = Array.from({ length: 30 }, (_, index) => 100 + index);
@@ -8,13 +10,13 @@ const rising = Array.from({ length: 30 }, (_, index) => 100 + index);
 /** Long enough to clear the MACD warmup, which `rising` deliberately is not. */
 const longRising = Array.from({ length: 120 }, (_, index) => 100 + index);
 
-describe('sma', () => {
+describe('latestSma', () => {
     it('averages the newest bars, not the oldest', () => {
-        expect(sma(rising, 3)).toBe(128);
+        expect(latestSma(rising, 3)).toBe(128);
     });
 
     it('is null when the series is shorter than the window', () => {
-        expect(sma([1, 2], 5)).toBeNull();
+        expect(latestSma([1, 2], 5)).toBeNull();
     });
 });
 
@@ -113,17 +115,23 @@ describe('cagr', () => {
 });
 
 describe('macd', () => {
-    it('seeds both legs on the first close, so a flat series never crosses', () => {
+    it('gives a flat series a flat line, so it never crosses', () => {
         const line = macd(Array.from({ length: 120 }, () => 5))?.macd ?? [];
 
-        expect(line).toHaveLength(120);
+        expect(line.length).toBeGreaterThan(0);
         for (const value of line) expect(value).toBe(0);
     });
 
-    it('produces two aligned series', () => {
+    it('ends the line and its signal on the last close', () => {
         const result = macd(longRising);
-        expect(result?.macd).toHaveLength(longRising.length);
-        expect(result?.signal).toHaveLength(longRising.length);
+        expect(result?.macd).toHaveLength(longRising.length - 25);
+        expect(result?.signal).toHaveLength(longRising.length - 25 - 8);
+    });
+
+    it('takes the line from the shared EMA, so it agrees with the chart', () => {
+        const wobbling = longRising.map((close, index) => close + (index % 7) * 3);
+        const expected = (emaSeries(wobbling, 12).at(-1) ?? 0) - (emaSeries(wobbling, 26).at(-1) ?? 0);
+        expect(macd(wobbling)?.macd.at(-1)).toBeCloseTo(expected, 10);
     });
 
     it('is null before there are enough bars for the slow leg', () => {

@@ -1,4 +1,3 @@
-import { ObjectId } from 'mongodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { asUser, json, quietLogger, serve, type Harness } from '@/__tests__/support/http.js';
@@ -27,7 +26,6 @@ vi.mock('@/services/user/index.js', () => userService);
 const { router } = await import('@/routes/identity/account.js');
 
 const USER = '507f1f77bcf86cd799439011';
-const USER_ID = new ObjectId(USER);
 const STRONG = 'Str0ng!passw0rd';
 
 let harness: Harness;
@@ -55,7 +53,7 @@ describe('GET /api/account', () => {
         const response = await harness.call('/api/account');
 
         expect(response.body).toEqual(sessionUser());
-        expect(userService.getAccount).toHaveBeenCalledWith(USER_ID);
+        expect(userService.getAccount).toHaveBeenCalledWith(USER);
     });
 });
 
@@ -68,7 +66,7 @@ describe('PATCH /api/account/password', () => {
 
         expect(response.status).toBe(204);
         expect(response.text).toBe('');
-        expect(userService.changePassword).toHaveBeenCalledWith(USER_ID, 'old', STRONG);
+        expect(userService.changePassword).toHaveBeenCalledWith(USER, 'old', STRONG);
     });
 
     it('refuses a new password that fails the strength rules', async () => {
@@ -97,7 +95,7 @@ describe('PATCH /api/account/username', () => {
         );
 
         expect(response.body).toEqual(sessionUser({ username: 'newname' }));
-        expect(userService.changeUsername).toHaveBeenCalledWith(USER_ID, 'old', 'newname');
+        expect(userService.changeUsername).toHaveBeenCalledWith(USER, 'old', 'newname');
     });
 
     it('refuses a username carrying characters the schema does not allow', async () => {
@@ -115,7 +113,7 @@ describe('DELETE /api/account', () => {
         const response = await harness.call('/api/account', json({ password: 'old' }, 'DELETE'));
 
         expect(response.status).toBe(204);
-        expect(userService.deleteAccount).toHaveBeenCalledWith(USER_ID, 'old');
+        expect(userService.deleteAccount).toHaveBeenCalledWith(USER, 'old');
     });
 
     it('refuses a deletion with no password', async () => {
@@ -131,14 +129,14 @@ describe('two-factor enrolment', () => {
         const response = await harness.call('/api/account/2fa', { method: 'POST' });
 
         expect(response.body).toEqual({ secret: 'S', uri: 'otpauth://x' });
-        expect(authService.beginTotpEnrolment).toHaveBeenCalledWith(USER_ID);
+        expect(authService.beginTotpEnrolment).toHaveBeenCalledWith(USER);
     });
 
     it('confirms enrolment and answers with the recovery codes', async () => {
         const response = await harness.call('/api/account/2fa/confirm', json({ code: '123456' }));
 
         expect(response.body).toEqual({ recoveryCodes: ['code-1'] });
-        expect(authService.confirmTotpEnrolment).toHaveBeenCalledWith(USER_ID, '123456');
+        expect(authService.confirmTotpEnrolment).toHaveBeenCalledWith(USER, '123456');
     });
 
     it('requires a code to confirm', async () => {
@@ -151,7 +149,7 @@ describe('two-factor enrolment', () => {
         const response = await harness.call('/api/account/2fa', json({ password: 'old', code: '123456' }, 'DELETE'));
 
         expect(response.status).toBe(204);
-        expect(authService.disableTotp).toHaveBeenCalledWith(USER_ID, 'old', '123456');
+        expect(authService.disableTotp).toHaveBeenCalledWith(USER, 'old', '123456');
     });
 
     it('refuses to disable two-factor on the password alone', async () => {
@@ -181,7 +179,7 @@ describe('POST /api/account/recovery-password', () => {
         const response = await harness.call('/api/account/recovery-password', json({ newPassword: STRONG }));
 
         expect(response.status).toBe(204);
-        expect(userService.setPasswordAfterRecovery).toHaveBeenCalledWith(USER_ID, STRONG);
+        expect(userService.setPasswordAfterRecovery).toHaveBeenCalledWith(USER, STRONG);
     });
 
     it('still holds the new password to the strength rules', async () => {

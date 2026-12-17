@@ -33,7 +33,7 @@ vi.mock('@/lib/logger.js', () => ({
 }));
 
 const market = buildMarket([{ symbol: 'AAPL', close: 200, volume: 1 }], 1000);
-const ingestor: { runSession: typeof import('@/tiingo.js').runSession | null } = { runSession: null };
+const ingestor: { runSession: typeof import('@/ingest/tiingo.js').runSession | null } = { runSession: null };
 let vendor: Awaited<ReturnType<typeof startVendor>> | null = null;
 
 /** A port nothing is listening on, so the config can be pointed at it before it loads. */
@@ -56,7 +56,7 @@ beforeAll(async () => {
     const port = await freePort();
     vi.stubEnv('TIINGO_URL', `ws://localhost:${port}`);
     vendor = await startVendor({ port, market, tradesPerSecond: 1000, random: Math.random, now: Date.now });
-    ingestor.runSession = (await import('@/tiingo.js')).runSession;
+    ingestor.runSession = (await import('@/ingest/tiingo.js')).runSession;
 });
 
 afterAll(async () => {

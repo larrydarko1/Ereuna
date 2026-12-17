@@ -59,7 +59,7 @@ export const metricsEnv = {
         .string()
         .default('')
         .refine((v) => !isProd() || v.length >= 32, {
-            message: 'is required in production (at least 32 characters)',
+            error: 'is required in production (at least 32 characters)',
         }),
 };
 
@@ -86,7 +86,7 @@ export function requiredSecret(min = 32): z.ZodString {
         .string()
         .min(min, `must be at least ${min} characters`)
         .refine((v) => !isProd() || !DEV_PLACEHOLDERS.some((p) => v.toLowerCase().includes(p)), {
-            message: 'must not be a dev placeholder in production',
+            error: 'must not be a dev placeholder in production',
         });
 }
 
@@ -109,7 +109,7 @@ function infraDefault(defaultValue: string): z.ZodDefault<z.ZodString> {
         .min(1)
         .default(defaultValue)
         .refine((v) => !isProd() || v !== defaultValue, {
-            message: `must be overridden in production (still the local default "${defaultValue}")`,
+            error: `must be overridden in production (still the local default "${defaultValue}")`,
         });
 }
 

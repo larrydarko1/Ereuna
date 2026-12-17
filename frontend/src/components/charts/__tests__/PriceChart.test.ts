@@ -77,6 +77,10 @@ beforeEach(() => {
     api.on('GET /api/charts/AAPL/drawings', noDrawings());
     api.on('GET /api/charts/MSFT/drawings', noDrawings());
     api.on('DELETE /api/charts/AAPL/drawings', null, { status: 204 });
+    // Leaving a chart writes what is on screen, so a switch or an unmount saves
+    api.on('PUT /api/charts/AAPL/drawings', noDrawings());
+    api.on('PUT /api/charts/MSFT/drawings', noDrawings());
+    api.on('GET /api/market/holidays', { holidays: [] });
 });
 
 afterEach(() => {

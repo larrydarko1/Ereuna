@@ -28,7 +28,9 @@ export default async function globalSetup(): Promise<void> {
         // boot went with the database. Without them a unique index refuses
         // nothing, and the duplicates a run leaves stop the next run's API booting
         await Promise.all(
-            INDEXES.map(({ collection, keys, options }) => db.collection(collection).createIndex(keys, options ?? {})),
+            INDEXES.map(({ collection, keys, options }) =>
+                db.collection(collection).createIndex(keys, options, undefined),
+            ),
         );
         console.log(`[e2e] cleared test database "${dbName}" and made the API's ${INDEXES.length} indexes again`);
     } catch (err) {

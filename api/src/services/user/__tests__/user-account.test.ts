@@ -19,7 +19,7 @@ vi.mock('@/lib/cache.js', () => ({
         return Promise.resolve();
     },
 }));
-vi.mock('@/services/auth/auth-tokens.js', () => ({
+vi.mock('@/services/auth/index.js', () => ({
     revokeAllUserTokens: (userId: ObjectId) => {
         calls.revoked.push(userId.toHexString());
         return Promise.resolve();
@@ -46,18 +46,21 @@ beforeEach(() => {
 
 describe('getAccount', () => {
     it('projects the user through the same block every auth response carries', async () => {
-        await expect(getAccount(USER_ID)).resolves.toEqual({ id: USER_ID.toHexString(), username: 'Larry' });
+        await expect(getAccount(USER_ID.toHexString())).resolves.toEqual({
+            id: USER_ID.toHexString(),
+            username: 'Larry',
+        });
     });
 
     it('refuses a user that does not exist', async () => {
         db.current.of('Users').results.findOne = null;
-        await expect(getAccount(USER_ID)).rejects.toMatchObject({ code: 'USER_NOT_FOUND', status: 404 });
+        await expect(getAccount(USER_ID.toHexString())).rejects.toMatchObject({ code: 'USER_NOT_FOUND', status: 404 });
     });
 });
 
 describe('changePassword', () => {
     it('re-authenticates with the current password before writing the new one', async () => {
-        await expect(changePassword(USER_ID, 'wrong', 'New!pass1')).rejects.toMatchObject({
+        await expect(changePassword(USER_ID.toHexString(), 'wrong', 'New!pass1')).rejects.toMatchObject({
             code: 'INCORRECT_PASSWORD',
             status: 401,
         });
@@ -65,31 +68,31 @@ describe('changePassword', () => {
     });
 
     it('stores the new hash and dates the change', async () => {
-        await changePassword(USER_ID, 'Str0ng!pass', 'New!pass1');
+        await changePassword(USER_ID.toHexString(), 'Str0ng!pass', 'New!pass1');
         expect(setOf()['passwordHash']).toBe(hashOf('New!pass1'));
         expect(setOf()['passwordChangedAt']).toBeInstanceOf(Date);
     });
 
     it('clears the reset flag, so a recovery session is back to normal', async () => {
         db.current = fakeDb({ Users: [user({ passwordResetRequired: true })] });
-        await changePassword(USER_ID, 'Str0ng!pass', 'New!pass1');
+        await changePassword(USER_ID.toHexString(), 'Str0ng!pass', 'New!pass1');
         expect(setOf()['passwordResetRequired']).toBe(false);
     });
 
     it('revokes every session, so a stolen refresh token dies with the old password', async () => {
-        await changePassword(USER_ID, 'Str0ng!pass', 'New!pass1');
+        await changePassword(USER_ID.toHexString(), 'Str0ng!pass', 'New!pass1');
         expect(calls.revoked).toEqual([USER_ID.toHexString()]);
     });
 
     it('refuses for a user that does not exist', async () => {
         db.current.of('Users').results.findOne = null;
-        await expect(changePassword(USER_ID, 'x', 'y')).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
+        await expect(changePassword(USER_ID.toHexString(), 'x', 'y')).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
     });
 });
 
 describe('setPasswordAfterRecovery', () => {
     it('refuses unless the recovery login raised the flag', async () => {
-        await expect(setPasswordAfterRecovery(USER_ID, 'New!pass1')).rejects.toMatchObject({
+        await expect(setPasswordAfterRecovery(USER_ID.toHexString(), 'New!pass1')).rejects.toMatchObject({
             code: 'PASSWORD_RESET_NOT_ALLOWED',
             status: 403,
         });
@@ -98,7 +101,7 @@ describe('setPasswordAfterRecovery', () => {
 
     it('sets the password without the old one when the flag is up, and lowers it', async () => {
         db.current = fakeDb({ Users: [user({ passwordResetRequired: true })] });
-        await setPasswordAfterRecovery(USER_ID, 'New!pass1');
+        await setPasswordAfterRecovery(USER_ID.toHexString(), 'New!pass1');
 
         expect(setOf()['passwordHash']).toBe(hashOf('New!pass1'));
         expect(setOf()['passwordResetRequired']).toBe(false);
@@ -106,7 +109,7 @@ describe('setPasswordAfterRecovery', () => {
 
     it('revokes every session', async () => {
         db.current = fakeDb({ Users: [user({ passwordResetRequired: true })] });
-        await setPasswordAfterRecovery(USER_ID, 'New!pass1');
+        await setPasswordAfterRecovery(USER_ID.toHexString(), 'New!pass1');
         expect(calls.revoked).toEqual([USER_ID.toHexString()]);
     });
 });
@@ -121,14 +124,14 @@ describe('changeUsername', () => {
     });
 
     it('re-authenticates with the password', async () => {
-        await expect(changeUsername(USER_ID, 'wrong', 'Lorenzo')).rejects.toMatchObject({
+        await expect(changeUsername(USER_ID.toHexString(), 'wrong', 'Lorenzo')).rejects.toMatchObject({
             code: 'INCORRECT_PASSWORD',
         });
         expect(db.current.of('Users').writes).toEqual([]);
     });
 
     it('writes both name forms', async () => {
-        await changeUsername(USER_ID, 'Str0ng!pass', 'LoReNzO');
+        await changeUsername(USER_ID.toHexString(), 'Str0ng!pass', 'LoReNzO');
         expect(setOf()).toMatchObject({ username: 'LoReNzO', usernameLower: 'lorenzo' });
     });
 
@@ -136,7 +139,7 @@ describe('changeUsername', () => {
         db.current = fakeDb({ Users: [user()] });
         db.current.of('Users').findOne.mockResolvedValueOnce(user()).mockResolvedValueOnce({ _id: new ObjectId() });
 
-        await expect(changeUsername(USER_ID, 'Str0ng!pass', 'Taken')).rejects.toMatchObject({
+        await expect(changeUsername(USER_ID.toHexString(), 'Str0ng!pass', 'Taken')).rejects.toMatchObject({
             code: 'USERNAME_TAKEN',
             status: 409,
         });
@@ -144,7 +147,7 @@ describe('changeUsername', () => {
     });
 
     it("excludes the caller from the uniqueness check, so re-casing one's own name is allowed", async () => {
-        await changeUsername(USER_ID, 'Str0ng!pass', 'LARRY');
+        await changeUsername(USER_ID.toHexString(), 'Str0ng!pass', 'LARRY');
         expect(db.current.of('Users').findOne).toHaveBeenLastCalledWith(
             { usernameLower: 'larry', _id: { $ne: USER_ID } },
             { projection: { _id: 1 } },
@@ -152,13 +155,13 @@ describe('changeUsername', () => {
     });
 
     it('does not revoke sessions — a rename is not a credential change', async () => {
-        await changeUsername(USER_ID, 'Str0ng!pass', 'Lorenzo');
+        await changeUsername(USER_ID.toHexString(), 'Str0ng!pass', 'Lorenzo');
         expect(calls.revoked).toEqual([]);
     });
 
     it('refuses when the update matched nothing', async () => {
         db.current.of('Users').results.findOneAndUpdate = null;
-        await expect(changeUsername(USER_ID, 'Str0ng!pass', 'Lorenzo')).rejects.toMatchObject({
+        await expect(changeUsername(USER_ID.toHexString(), 'Str0ng!pass', 'Lorenzo')).rejects.toMatchObject({
             code: 'USER_NOT_FOUND',
         });
     });
@@ -166,12 +169,14 @@ describe('changeUsername', () => {
 
 describe('deleteAccount', () => {
     it('re-authenticates with the password before deleting anything', async () => {
-        await expect(deleteAccount(USER_ID, 'wrong')).rejects.toMatchObject({ code: 'INCORRECT_PASSWORD' });
+        await expect(deleteAccount(USER_ID.toHexString(), 'wrong')).rejects.toMatchObject({
+            code: 'INCORRECT_PASSWORD',
+        });
         expect(db.current.of('Users').writes).toEqual([]);
     });
 
     it('deletes every collection the user owns, then the user', async () => {
-        await deleteAccount(USER_ID, 'Str0ng!pass');
+        await deleteAccount(USER_ID.toHexString(), 'Str0ng!pass');
 
         for (const collection of [
             'Screeners',
@@ -191,7 +196,7 @@ describe('deleteAccount', () => {
     });
 
     it('revokes every session and drops everything cached for the account', async () => {
-        await deleteAccount(USER_ID, 'Str0ng!pass');
+        await deleteAccount(USER_ID.toHexString(), 'Str0ng!pass');
         expect(calls.revoked).toEqual([USER_ID.toHexString()]);
         expect(calls.invalidated).toEqual([`u:${USER_ID.toHexString()}:`]);
     });

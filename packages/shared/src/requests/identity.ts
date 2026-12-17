@@ -107,4 +107,4 @@ export const updatePreferencesBody = z
         panels: panelLayoutBody.nullable().exactOptional(),
         screenerColumns: z.array(z.string().trim().min(1).max(60)).max(100).exactOptional(),
     })
-    .refine((body) => Object.keys(body).length > 0, { message: 'At least one preference is required' });
+    .refine((body) => Object.keys(body).length > 0, { error: 'At least one preference is required' });

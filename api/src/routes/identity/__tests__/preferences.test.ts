@@ -1,4 +1,3 @@
-import { ObjectId } from 'mongodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { asUser, json, quietLogger, serve, type Harness } from '@/__tests__/support/http.js';
@@ -16,7 +15,6 @@ vi.mock('@/services/user/index.js', () => service);
 const { router } = await import('@/routes/identity/preferences.js');
 
 const USER = '507f1f77bcf86cd799439011';
-const USER_ID = new ObjectId(USER);
 
 let harness: Harness;
 
@@ -38,7 +36,7 @@ describe('GET /api/preferences', () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual(preferences());
-        expect(service.getPreferences).toHaveBeenCalledWith(USER_ID);
+        expect(service.getPreferences).toHaveBeenCalledWith(USER);
     });
 });
 
@@ -47,13 +45,13 @@ describe('PATCH /api/preferences', () => {
         const response = await harness.call('/api/preferences', json({ language: 'fr' }, 'PATCH'));
 
         expect(response.status).toBe(200);
-        expect(service.updatePreferences).toHaveBeenCalledWith(USER_ID, { language: 'fr' });
+        expect(service.updatePreferences).toHaveBeenCalledWith(USER, { language: 'fr' });
     });
 
     it('accepts an explicit null for the nullable preferences', async () => {
         await harness.call('/api/preferences', json({ theme: null, chartSettings: null, panels: null }, 'PATCH'));
 
-        expect(service.updatePreferences).toHaveBeenCalledWith(USER_ID, {
+        expect(service.updatePreferences).toHaveBeenCalledWith(USER, {
             theme: null,
             chartSettings: null,
             panels: null,
@@ -87,7 +85,7 @@ describe('hidden symbols', () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({ hiddenSymbols: ['AAPL'] });
-        expect(service.hideSymbol).toHaveBeenCalledWith(USER_ID, 'AAPL');
+        expect(service.hideSymbol).toHaveBeenCalledWith(USER, 'AAPL');
     });
 
     it('un-hides a symbol', async () => {
@@ -95,7 +93,7 @@ describe('hidden symbols', () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({ hiddenSymbols: [] });
-        expect(service.unhideSymbol).toHaveBeenCalledWith(USER_ID, 'AAPL');
+        expect(service.unhideSymbol).toHaveBeenCalledWith(USER, 'AAPL');
     });
 
     it('refuses a symbol carrying characters a Mongo query should never see', async () => {
