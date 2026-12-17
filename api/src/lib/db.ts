@@ -49,7 +49,9 @@ export async function inTransaction<T>(work: (session: ClientSession) => Promise
  */
 async function ensureIndexes(target: Db): Promise<void> {
     await Promise.all(
-        INDEXES.map(({ collection, keys, options }) => target.collection(collection).createIndex(keys, options ?? {})),
+        INDEXES.map(({ collection, keys, options }) =>
+            target.collection(collection).createIndex(keys, options, undefined),
+        ),
     );
     logger.info({ count: INDEXES.length }, 'MongoDB indexes ensured');
 }
