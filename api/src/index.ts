@@ -150,7 +150,7 @@ app.get(
 app.get('/healthz', async (_req: express.Request, res: express.Response) => {
     try {
         // Bounded, so a hung Mongo answers the probe with a 503 before kubelet gives up on it
-        await getDb().command({ ping: 1 }, { timeoutMS: 5000 });
+        await getDb().command({ ping: 1 }, { signal: AbortSignal.timeout(5000) });
         res.json({ ok: true });
     } catch {
         // A kubelet probe, not a client-facing error — a bare ok/503, no AppError.

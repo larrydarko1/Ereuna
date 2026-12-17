@@ -35,9 +35,10 @@ const state: {
     connectError: Error | null;
     socketError: Error | null;
     pingError: Error | null;
+    pingHangs: boolean;
     order: string[];
     app: Express | null;
-} = { connectError: null, socketError: null, pingError: null, order: [], app: null };
+} = { connectError: null, socketError: null, pingError: null, pingHangs: false, order: [], app: null };
 vi.mock('@/lib/db.js', () => ({
     connectDb: () => {
         state.order.push('connectDb');
@@ -48,7 +49,15 @@ vi.mock('@/lib/db.js', () => ({
         return Promise.resolve();
     },
     getDb: () => ({
-        command: () => (state.pingError === null ? Promise.resolve({ ok: 1 }) : Promise.reject(state.pingError)),
+        command: (_command: unknown, options?: { signal?: AbortSignal }) => {
+            // A hung ping settles only when its signal aborts, as the driver's does.
+            if (state.pingHangs) {
+                return new Promise((_resolve, reject) => {
+                    options?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+                });
+            }
+            return state.pingError === null ? Promise.resolve({ ok: 1 }) : Promise.reject(state.pingError);
+        },
     }),
 }));
 vi.mock('@/lib/redis.js', () => ({
@@ -150,6 +159,7 @@ beforeEach(() => {
     state.connectError = null;
     state.socketError = null;
     state.pingError = null;
+    state.pingHangs = false;
     state.order = [];
     logs.length = 0;
     exit.mockClear();
@@ -313,6 +323,14 @@ describe('the probes', () => {
         expect(response.status).toBe(503);
         await expect(response.json()).resolves.toEqual({ ok: false });
     });
+
+    it('answers 503 when the ping hangs, instead of waiting on it for good', async () => {
+        state.pingHangs = true;
+        const url = await listen(await boot());
+        const response = await fetch(`${url}/healthz`);
+
+        expect(response.status).toBe(503);
+    }, 10_000);
 });
 
 describe('/metrics', () => {

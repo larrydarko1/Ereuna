@@ -80,7 +80,7 @@ describe('connectDb', () => {
         for (const collection of new Set(applied)) expect(state.db.of(collection).createIndex).toHaveBeenCalled();
     });
 
-    it('calls the three-argument createIndex with no options for an index that declares none', async () => {
+    it('passes no index or command options for an index that declares none', async () => {
         await db.connectDb();
         const bare = INDEXES.find((spec) => spec.options === undefined);
         expect(bare).toBeDefined();
