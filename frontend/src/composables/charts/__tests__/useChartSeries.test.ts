@@ -265,11 +265,13 @@ describe('paging backwards', () => {
     });
 
     it('does nothing before the first page has landed', async () => {
+        mock.on('GET /api/charts/AAPL', series(['2026-03-02']));
         const { chart } = inScope(() => ({ symbol: 'AAPL', timeframe: 'daily' }));
 
         await chart.loadOlder();
 
         expect(mock.calls.filter((call) => call.search.has('before'))).toHaveLength(0);
+        await vi.waitFor(() => expect(chart.bars.value).toHaveLength(1));
     });
 
     it('keeps the bars it has when the older page fails', async () => {

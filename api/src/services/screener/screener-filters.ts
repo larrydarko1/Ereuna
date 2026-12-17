@@ -4,7 +4,7 @@
  * Does NOT own: deriving bounds and options (screener-bounds.ts) or turning
  * stored filters into a query (screener-query.ts).
  */
-import { type ObjectId, type WithId } from 'mongodb';
+import { ObjectId, type WithId } from 'mongodb';
 
 import {
     findDateFilter,
@@ -27,11 +27,12 @@ import { invalidateResults } from '@/services/screener/screener-crud.js';
 type RangeInput = { min?: number; max?: number };
 
 export async function setRangeFilter(
-    userId: ObjectId,
+    userId: string,
     screenerName: string,
     filterKey: string,
     input: RangeInput,
 ): Promise<WithId<ScreenerDoc>> {
+    const userObjectId = new ObjectId(userId);
     const spec = findRangeFilter(filterKey);
     if (spec === null) throw unknownFilter(filterKey);
 
@@ -51,15 +52,16 @@ export async function setRangeFilter(
         });
     }
 
-    return writeFilter(userId, screenerName, spec.field, [min, max]);
+    return writeFilter(userObjectId, screenerName, spec.field, [min, max]);
 }
 
 export async function setEnumFilter(
-    userId: ObjectId,
+    userId: string,
     screenerName: string,
     filterKey: string,
     values: string[],
 ): Promise<WithId<ScreenerDoc>> {
+    const userObjectId = new ObjectId(userId);
     const spec = findEnumFilter(filterKey);
     if (spec === null) throw unknownFilter(filterKey);
 
@@ -71,15 +73,16 @@ export async function setEnumFilter(
         });
     }
 
-    return writeFilter(userId, screenerName, spec.field, [...new Set(values)]);
+    return writeFilter(userObjectId, screenerName, spec.field, [...new Set(values)]);
 }
 
 export async function setDateFilter(
-    userId: ObjectId,
+    userId: string,
     screenerName: string,
     filterKey: string,
     input: { from?: string; to?: string },
 ): Promise<WithId<ScreenerDoc>> {
+    const userObjectId = new ObjectId(userId);
     const spec = findDateFilter(filterKey);
     if (spec === null) throw unknownFilter(filterKey);
 
@@ -99,16 +102,17 @@ export async function setDateFilter(
         });
     }
 
-    return writeFilter(userId, screenerName, spec.field, [from, to]);
+    return writeFilter(userObjectId, screenerName, spec.field, [from, to]);
 }
 
 export async function setMaFilter(
-    userId: ObjectId,
+    userId: string,
     screenerName: string,
     filterKey: string,
     direction: string,
     target: string,
 ): Promise<WithId<ScreenerDoc>> {
+    const userObjectId = new ObjectId(userId);
     const spec = findMaFilter(filterKey);
     if (spec === null) throw unknownFilter(filterKey);
 
@@ -127,43 +131,46 @@ export async function setMaFilter(
         });
     }
 
-    return writeFilter(userId, screenerName, spec.field, `${direction}${target}`);
+    return writeFilter(userObjectId, screenerName, spec.field, `${direction}${target}`);
 }
 
 /** Set a boolean flag filter (at a new 52-week high or low). */
 export async function setFlagFilter(
-    userId: ObjectId,
+    userId: string,
     screenerName: string,
     filterKey: string,
     options: { enabled: boolean },
 ): Promise<WithId<ScreenerDoc>> {
+    const userObjectId = new ObjectId(userId);
     const spec = findFlagFilter(filterKey);
     if (spec === null) throw unknownFilter(filterKey);
-    return writeFilter(userId, screenerName, spec.field, options.enabled);
+    return writeFilter(userObjectId, screenerName, spec.field, options.enabled);
 }
 
 export async function clearFilter(
-    userId: ObjectId,
+    userId: string,
     screenerName: string,
     filterKey: string,
 ): Promise<WithId<ScreenerDoc>> {
+    const userObjectId = new ObjectId(userId);
     const field = resolveField(filterKey);
 
     const updated = await getDb()
         .collection<ScreenerDoc>('Screeners')
         .findOneAndUpdate(
-            { userId, nameLower: screenerName.toLowerCase() },
+            { userId: userObjectId, nameLower: screenerName.toLowerCase() },
             { $unset: { [`filters.${field}`]: '' }, $set: { updatedAt: new Date() } },
             { returnDocument: 'after' },
         );
 
     if (updated === null) throw new AppError(404, 'SCREENER_NOT_FOUND', `screener ${screenerName} not found`);
 
-    await invalidateResults(userId);
+    await invalidateResults(userObjectId);
     return updated;
 }
 
-export async function resetFilters(userId: ObjectId, screenerName: string): Promise<WithId<ScreenerDoc>> {
+export async function resetFilters(userId: string, screenerName: string): Promise<WithId<ScreenerDoc>> {
+    const userObjectId = new ObjectId(userId);
     const unset: Record<string, ''> = Object.fromEntries(
         ALL_FILTER_FIELDS.map((field) => [`filters.${field}`, '' as const]),
     );
@@ -171,14 +178,14 @@ export async function resetFilters(userId: ObjectId, screenerName: string): Prom
     const updated = await getDb()
         .collection<ScreenerDoc>('Screeners')
         .findOneAndUpdate(
-            { userId, nameLower: screenerName.toLowerCase() },
+            { userId: userObjectId, nameLower: screenerName.toLowerCase() },
             { $unset: unset, $set: { updatedAt: new Date() } },
             { returnDocument: 'after' },
         );
 
     if (updated === null) throw new AppError(404, 'SCREENER_NOT_FOUND', `screener ${screenerName} not found`);
 
-    await invalidateResults(userId);
+    await invalidateResults(userObjectId);
     return updated;
 }
 

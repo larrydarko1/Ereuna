@@ -54,6 +54,7 @@ beforeEach(() => {
     api.on('GET /api/market/MSFT/financials', { symbol: 'MSFT', annual: [], quarterly: [] });
     api.on('GET /api/notes', { items: [], total: 0, page: 1, limit: 50 });
     api.on('GET /api/watchlists', { items: [] });
+    api.on('GET /api/market/holidays', { holidays: [] });
 });
 
 describe('Charts', () => {
@@ -106,6 +107,7 @@ describe('Charts', () => {
     it('follows the symbol the search picked', async () => {
         vi.useFakeTimers();
         api.on('GET /api/charts/search', { items: [assetSummary('MSFT', { name: 'Microsoft' })] });
+        api.on('PATCH /api/preferences', preferences({ defaultSymbol: 'MSFT' }));
         const { wrapper, router } = await view();
 
         await wrapper.get('.symbol-search__input').setValue('msft');

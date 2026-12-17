@@ -46,7 +46,7 @@ beforeEach(() => {
 describe('listWatchlists', () => {
     it('summarises each list with its symbols, not the stored entries', async () => {
         db.current = fakeDb({ Watchlists: [watchlist()] });
-        const rows = await listWatchlists(USER_ID);
+        const rows = await listWatchlists(USER_ID.toHexString());
         expect(rows[0]).toMatchObject({ name: 'Tech', position: 0, tickerCount: 1 });
         // Membership travels with the summary so a caller offering "add to
         // list" does not have to read every list to know which already hold it.
@@ -56,7 +56,7 @@ describe('listWatchlists', () => {
 
     it('scopes the read to the user', async () => {
         db.current = fakeDb({ Watchlists: [] });
-        await listWatchlists(USER_ID);
+        await listWatchlists(USER_ID.toHexString());
         expect(db.current.of('Watchlists').filters[0]).toEqual({ userId: USER_ID });
     });
 });
@@ -85,12 +85,12 @@ describe('createWatchlist', () => {
 
     it('appends at the end of the existing order', async () => {
         db.current.of('Watchlists').results.countDocuments = 3;
-        await createWatchlist(USER_ID, 'Tech');
+        await createWatchlist(USER_ID.toHexString(), 'Tech');
         expect(db.current.of('Watchlists').writes[0]?.args[0]).toMatchObject({ position: 3 });
     });
 
     it('starts empty, with both name forms stored', async () => {
-        await createWatchlist(USER_ID, 'TeCh');
+        await createWatchlist(USER_ID.toHexString(), 'TeCh');
         expect(db.current.of('Watchlists').writes[0]?.args[0]).toMatchObject({
             name: 'TeCh',
             nameLower: 'tech',
@@ -100,7 +100,7 @@ describe('createWatchlist', () => {
 
     it('refuses once the user is at the limit', async () => {
         db.current.of('Watchlists').results.countDocuments = config.limits.watchlistsPerUser;
-        await expect(createWatchlist(USER_ID, 'Tech')).rejects.toMatchObject({
+        await expect(createWatchlist(USER_ID.toHexString(), 'Tech')).rejects.toMatchObject({
             code: 'WATCHLIST_LIMIT_REACHED',
         });
         expect(db.current.of('Watchlists').writes).toEqual([]);
@@ -108,7 +108,7 @@ describe('createWatchlist', () => {
 
     it('turns a duplicate key into a name-taken code', async () => {
         db.current.of('Watchlists').insertOne.mockRejectedValueOnce(duplicateKey());
-        await expect(createWatchlist(USER_ID, 'Tech')).rejects.toMatchObject({
+        await expect(createWatchlist(USER_ID.toHexString(), 'Tech')).rejects.toMatchObject({
             code: 'WATCHLIST_NAME_TAKEN',
             status: 409,
         });
@@ -116,7 +116,7 @@ describe('createWatchlist', () => {
 
     it('lets any other write failure through', async () => {
         db.current.of('Watchlists').insertOne.mockRejectedValueOnce(new Error('not primary'));
-        await expect(createWatchlist(USER_ID, 'Tech')).rejects.toThrow('not primary');
+        await expect(createWatchlist(USER_ID.toHexString(), 'Tech')).rejects.toThrow('not primary');
     });
 });
 
@@ -127,7 +127,9 @@ describe('renameWatchlist', () => {
     });
 
     it('writes both name forms', async () => {
-        await expect(renameWatchlist(USER_ID, 'Tech', 'Energy')).resolves.toMatchObject({ name: 'Energy' });
+        await expect(renameWatchlist(USER_ID.toHexString(), 'Tech', 'Energy')).resolves.toMatchObject({
+            name: 'Energy',
+        });
         expect(db.current.of('Watchlists').writes[0]?.args[1]).toMatchObject({
             $set: { name: 'Energy', nameLower: 'energy' },
         });
@@ -135,21 +137,21 @@ describe('renameWatchlist', () => {
 
     it('refuses one that does not exist', async () => {
         db.current.of('Watchlists').results.findOneAndUpdate = null;
-        await expect(renameWatchlist(USER_ID, 'Nope', 'Energy')).rejects.toMatchObject({
+        await expect(renameWatchlist(USER_ID.toHexString(), 'Nope', 'Energy')).rejects.toMatchObject({
             code: 'WATCHLIST_NOT_FOUND',
         });
     });
 
     it('turns a duplicate key into a name-taken code', async () => {
         db.current.of('Watchlists').findOneAndUpdate.mockRejectedValueOnce(duplicateKey());
-        await expect(renameWatchlist(USER_ID, 'Tech', 'Energy')).rejects.toMatchObject({
+        await expect(renameWatchlist(USER_ID.toHexString(), 'Tech', 'Energy')).rejects.toMatchObject({
             code: 'WATCHLIST_NAME_TAKEN',
         });
     });
 
     it('lets any other failure through', async () => {
         db.current.of('Watchlists').findOneAndUpdate.mockRejectedValueOnce(new Error('not primary'));
-        await expect(renameWatchlist(USER_ID, 'Tech', 'Energy')).rejects.toThrow('not primary');
+        await expect(renameWatchlist(USER_ID.toHexString(), 'Tech', 'Energy')).rejects.toThrow('not primary');
     });
 });
 
@@ -158,7 +160,7 @@ describe('deleteWatchlist', () => {
         const remaining = [watchlist({ position: 1 }), watchlist({ position: 3 })];
         db.current = fakeDb({ Watchlists: remaining });
 
-        await deleteWatchlist(USER_ID, 'Tech');
+        await deleteWatchlist(USER_ID.toHexString(), 'Tech');
         expect(bulkOrder().map((row) => row.position)).toEqual([0, 1]);
     });
 
@@ -166,13 +168,15 @@ describe('deleteWatchlist', () => {
         db.current = fakeDb({ Watchlists: [] });
         db.current.of('Watchlists').results.deleteOne = { acknowledged: true, deletedCount: 0 };
 
-        await expect(deleteWatchlist(USER_ID, 'Nope')).rejects.toMatchObject({ code: 'WATCHLIST_NOT_FOUND' });
+        await expect(deleteWatchlist(USER_ID.toHexString(), 'Nope')).rejects.toMatchObject({
+            code: 'WATCHLIST_NOT_FOUND',
+        });
         expect(db.current.of('Watchlists').writes.some((w) => w.method === 'bulkWrite')).toBe(false);
     });
 
     it('writes no order when the user has none left', async () => {
         db.current = fakeDb({ Watchlists: [] });
-        await deleteWatchlist(USER_ID, 'Tech');
+        await deleteWatchlist(USER_ID.toHexString(), 'Tech');
         expect(db.current.of('Watchlists').writes.map((w) => w.method)).toEqual(['deleteOne']);
     });
 });
@@ -184,7 +188,7 @@ describe('reorderWatchlists', () => {
 
     it('applies the requested order', async () => {
         db.current = fakeDb({ Watchlists: [tech, energy, health] });
-        await reorderWatchlists(USER_ID, ['Health', 'Tech', 'Energy']);
+        await reorderWatchlists(USER_ID.toHexString(), ['Health', 'Tech', 'Energy']);
 
         expect(bulkOrder()).toEqual([
             { id: health._id, position: 0 },
@@ -195,19 +199,19 @@ describe('reorderWatchlists', () => {
 
     it('keeps the ones the caller omitted, in their existing order, at the end', async () => {
         db.current = fakeDb({ Watchlists: [tech, energy, health] });
-        await reorderWatchlists(USER_ID, ['Health']);
+        await reorderWatchlists(USER_ID.toHexString(), ['Health']);
 
         expect(bulkOrder().map((row) => row.id)).toEqual([health._id, tech._id, energy._id]);
     });
 
     it('matches names case-insensitively', async () => {
         db.current = fakeDb({ Watchlists: [tech, energy] });
-        await expect(reorderWatchlists(USER_ID, ['ENERGY', 'tech'])).resolves.toBeDefined();
+        await expect(reorderWatchlists(USER_ID.toHexString(), ['ENERGY', 'tech'])).resolves.toBeDefined();
     });
 
     it('refuses a name the user does not have, and writes nothing', async () => {
         db.current = fakeDb({ Watchlists: [tech] });
-        await expect(reorderWatchlists(USER_ID, ['Nope'])).rejects.toMatchObject({
+        await expect(reorderWatchlists(USER_ID.toHexString(), ['Nope'])).rejects.toMatchObject({
             code: 'WATCHLIST_NOT_FOUND',
         });
         expect(db.current.of('Watchlists').writes).toEqual([]);
@@ -215,7 +219,7 @@ describe('reorderWatchlists', () => {
 
     it('scopes every position write to the owner as well as the id', async () => {
         db.current = fakeDb({ Watchlists: [tech] });
-        await reorderWatchlists(USER_ID, ['Tech']);
-        expect(at(db.current.of('Watchlists').writes[0]?.args, 0, 0, 'updateOne', 'filter', 'userId')).toBe(USER_ID);
+        await reorderWatchlists(USER_ID.toHexString(), ['Tech']);
+        expect(at(db.current.of('Watchlists').writes[0]?.args, 0, 0, 'updateOne', 'filter', 'userId')).toEqual(USER_ID);
     });
 });

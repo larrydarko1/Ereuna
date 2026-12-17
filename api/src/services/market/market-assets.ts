@@ -1,4 +1,9 @@
-/** market-assets — reads of the AssetInfo reference collection. */
+/**
+ * market-assets — reads of the AssetInfo reference collection.
+ * Owns: an asset's profile, search, and its dividends, splits and earnings dates.
+ * Does NOT own: prices (market-quotes.ts, market-bars.ts) or the market-wide
+ * documents (market-overview.ts).
+ */
 import { z } from 'zod';
 
 import type { AssetInfoDoc, AssetProfile, AssetSummary, CorporateAction, TradeSignal } from '@ereuna/shared';

@@ -1,10 +1,14 @@
 /**
  * chart-data — a chart's series: bars, volume, and the overlays the user has
- * configured. Overlays are computed here rather than in the browser because the
- * API already holds the full window the average needs; sending 1,250 bars so
- * the client can average them is the same data twice.
+ * configured.
+ * Owns: assembling one chart's bars, volume and moving-average overlays.
+ * Does NOT own: reading the bars (services/market), the overlay settings
+ * (services/user) or the averages' arithmetic (utils/indicators.ts).
+ *
+ * Overlays are computed here rather than in the browser because the API
+ * already holds the full window the average needs; sending 1,250 bars so the
+ * client can average them is the same data twice.
  */
-import type { ObjectId } from 'mongodb';
 
 import type { ChartSeries, ChartTimeframe } from '@ereuna/shared';
 import { DEFAULT_INDICATORS } from '@ereuna/shared';
@@ -14,7 +18,7 @@ import { getPreferences } from '@/services/user/index.js';
 import { ema, sma } from '@/utils/indicators.js';
 
 export async function getChartSeries(
-    userId: ObjectId,
+    userId: string,
     symbol: string,
     timeframe: ChartTimeframe,
     options: { before?: Date } = {},

@@ -74,7 +74,7 @@ vi.mock('@/lib/db.js', () => ({
         return Promise.resolve();
     },
 }));
-vi.mock('@/calendar.js', () => ({
+vi.mock('@/ingest/calendar.js', () => ({
     getHolidays: () => {
         calls.push('getHolidays');
         return Promise.resolve(state.holidays);
@@ -82,7 +82,7 @@ vi.mock('@/calendar.js', () => ({
     isHoliday: () => state.isHoliday,
     isMarketHours: () => state.open,
 }));
-vi.mock('@/universe.js', () => ({
+vi.mock('@/ingest/universe.js', () => ({
     loadUniverse: () => {
         calls.push('loadUniverse');
         return Promise.resolve(state.universe);
@@ -90,7 +90,7 @@ vi.mock('@/universe.js', () => ({
 }));
 /** A session the test ends by hand, standing in for one still unsubscribing upstream. */
 const held: { end: (() => void) | null; shouldStop: (() => boolean) | null } = { end: null, shouldStop: null };
-vi.mock('@/tiingo.js', () => ({
+vi.mock('@/ingest/tiingo.js', () => ({
     runSession: (_symbols: readonly string[], shouldStop: () => boolean) => {
         calls.push('runSession');
         state.sessions += 1;

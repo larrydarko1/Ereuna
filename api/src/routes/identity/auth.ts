@@ -8,7 +8,6 @@
  * POST /api/auth/logout       — revoke the refresh token family, clear the cookie
  */
 import { Router, type CookieOptions, type Request, type Response } from 'express';
-import { ObjectId } from 'mongodb';
 
 import {
     accessTokenSchema,
@@ -99,7 +98,7 @@ router.post(
     ...validated({ body: twoFactorBody }, async (req, res): Promise<void> => {
         const { tempToken, code, rememberMe } = req.body;
         const userId = authService.verify2FATempToken(tempToken);
-        const result = await authService.validateTotpLogin(new ObjectId(userId), code, {
+        const result = await authService.validateTotpLogin(userId, code, {
             rememberMe: rememberMe === true,
         });
         setRefreshCookie(res, result.refreshToken, result.refreshMaxAge);

@@ -19,6 +19,7 @@ export * from '#events.js';
 export * from '#guards.js';
 export * from '#limits.js';
 export * from '#market/hours.js';
+export * from '#market/indicators.js';
 export * from '#market/numeric.js';
 export * from '#market/overview.js';
 export * from '#market/realtime.js';

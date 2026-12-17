@@ -15,6 +15,10 @@ import { activeUniverse } from '@/organize/universe.js';
 import { updateValuations } from '@/organize/valuation.js';
 import { updateWeeksSince } from '@/organize/weekly.js';
 
+// What `npm run backfill` runs, under the same lock as the nightly run.
+export { backfill } from '@/organize/backfill.js';
+export { withNightlyLock } from '@/organize/lock.js';
+
 type RunSummary = {
     steps: number;
     failed: string[];

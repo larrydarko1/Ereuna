@@ -33,15 +33,13 @@ vi.mock('@/lib/db.js', () => ({
         return Promise.resolve();
     },
 }));
-vi.mock('@/organize/backfill.js', () => ({
+vi.mock('@/organize/index.js', () => ({
     backfill: () => {
         calls.push(`backfill after ${db.current.writes().length} indexes`);
         return state.runError === null
             ? Promise.resolve({ symbols: 2, current: 0, filled: 1, restated: 0, failed: 1, written: 220 })
             : Promise.reject(state.runError);
     },
-}));
-vi.mock('@/organize/lock.js', () => ({
     withNightlyLock: (work: () => Promise<unknown>): Promise<unknown> =>
         state.locked ? Promise.resolve(null) : work(),
 }));

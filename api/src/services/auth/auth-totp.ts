@@ -13,7 +13,7 @@
  * on demand, never stored.
  */
 import argon2 from 'argon2';
-import { type ObjectId, type WithId } from 'mongodb';
+import { ObjectId, type WithId } from 'mongodb';
 import { Secret, TOTP } from 'otpauth';
 
 import type { TotpEnrolment, UserDoc } from '@ereuna/shared';
@@ -25,8 +25,9 @@ import { getDb } from '@/lib/db.js';
 import { generateRecoveryCodes } from '@/services/auth/auth-recovery.js';
 import { issueSession, type AuthResult } from '@/services/auth/auth-tokens.js';
 
-export async function beginTotpEnrolment(userId: ObjectId): Promise<TotpEnrolment> {
-    const user = await getUser(userId);
+export async function beginTotpEnrolment(userId: string): Promise<TotpEnrolment> {
+    const userObjectId = new ObjectId(userId);
+    const user = await getUser(userObjectId);
     if (user.totpEnabled) {
         throw new AppError(409, 'TWO_FA_ALREADY_ENABLED', 'Two-factor authentication is already enabled');
     }
@@ -35,15 +36,16 @@ export async function beginTotpEnrolment(userId: ObjectId): Promise<TotpEnrolmen
     await getDb()
         .collection<UserDoc>('Users')
         .updateOne(
-            { _id: userId },
+            { _id: userObjectId },
             { $set: { pendingTotpSecretEncrypted: encryptSecret(secret.base32), updatedAt: new Date() } },
         );
 
     return { secret: secret.base32, uri: buildTotp(secret.base32, user.username).toString() };
 }
 
-export async function confirmTotpEnrolment(userId: ObjectId, code: string): Promise<{ recoveryCodes: string[] }> {
-    const user = await getUser(userId);
+export async function confirmTotpEnrolment(userId: string, code: string): Promise<{ recoveryCodes: string[] }> {
+    const userObjectId = new ObjectId(userId);
+    const user = await getUser(userObjectId);
     if (user.pendingTotpSecretEncrypted === null) {
         throw new AppError(409, 'TWO_FA_NOT_PENDING', 'No pending two-factor enrolment to confirm');
     }
@@ -56,7 +58,7 @@ export async function confirmTotpEnrolment(userId: ObjectId, code: string): Prom
     await getDb()
         .collection<UserDoc>('Users')
         .updateOne(
-            { _id: userId },
+            { _id: userObjectId },
             {
                 $set: {
                     totpSecretEncrypted: user.pendingTotpSecretEncrypted,
@@ -76,8 +78,9 @@ export async function confirmTotpEnrolment(userId: ObjectId, code: string): Prom
  * attacker holding a live session and the authenticator would otherwise be able
  * to strip the account back to a single factor they already control.
  */
-export async function disableTotp(userId: ObjectId, password: string, code: string): Promise<void> {
-    const user = await getUser(userId);
+export async function disableTotp(userId: string, password: string, code: string): Promise<void> {
+    const userObjectId = new ObjectId(userId);
+    const user = await getUser(userObjectId);
     if (!user.totpEnabled || user.totpSecretEncrypted === null) {
         throw new AppError(409, 'TWO_FA_NOT_ENABLED', 'Two-factor authentication is not enabled');
     }
@@ -88,7 +91,7 @@ export async function disableTotp(userId: ObjectId, password: string, code: stri
     await getDb()
         .collection<UserDoc>('Users')
         .updateOne(
-            { _id: userId },
+            { _id: userObjectId },
             {
                 $set: {
                     totpSecretEncrypted: null,
@@ -109,8 +112,9 @@ export async function disableTotp(userId: ObjectId, password: string, code: stri
  * Two-factor must also be on — `disableTotp` clears the codes, so a set on an
  * account without it would be a way in that the user never opted into.
  */
-export async function regenerateRecoveryCodes(userId: ObjectId, password: string): Promise<string[]> {
-    const user = await getUser(userId);
+export async function regenerateRecoveryCodes(userId: string, password: string): Promise<string[]> {
+    const userObjectId = new ObjectId(userId);
+    const user = await getUser(userObjectId);
     if (!user.totpEnabled || user.totpSecretEncrypted === null) {
         throw new AppError(409, 'TWO_FA_NOT_ENABLED', 'Two-factor authentication is not enabled');
     }
@@ -120,18 +124,19 @@ export async function regenerateRecoveryCodes(userId: ObjectId, password: string
     const { plaintext, hashes } = await generateRecoveryCodes();
     await getDb()
         .collection<UserDoc>('Users')
-        .updateOne({ _id: userId }, { $set: { recoveryCodeHashes: hashes, updatedAt: new Date() } });
+        .updateOne({ _id: userObjectId }, { $set: { recoveryCodeHashes: hashes, updatedAt: new Date() } });
 
     return plaintext;
 }
 
 /** Complete a login that stopped at the 2FA challenge. */
 export async function validateTotpLogin(
-    userId: ObjectId,
+    userId: string,
     code: string,
     options: { rememberMe: boolean },
 ): Promise<AuthResult> {
-    const user = await getUser(userId);
+    const userObjectId = new ObjectId(userId);
+    const user = await getUser(userObjectId);
     if (!user.totpEnabled || user.totpSecretEncrypted === null) {
         throw new AppError(409, 'TWO_FA_NOT_ENABLED', 'Two-factor authentication is not enabled');
     }

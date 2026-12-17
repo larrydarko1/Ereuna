@@ -1,4 +1,9 @@
-/** market-bars — OHLCV series reads, one collection per timeframe. */
+/**
+ * market-bars — OHLCV series reads, one collection per timeframe.
+ * Owns: reading a symbol's bars for a timeframe and window.
+ * Does NOT own: the bar still forming (market-live.ts) or the overlays drawn on
+ * them (services/chart).
+ */
 import type { ChartSeries, ChartTimeframe, OhlcvDoc } from '@ereuna/shared';
 import { chartSeriesSchema, OHLCV_COLLECTIONS, isIntraday, isMarketHours } from '@ereuna/shared';
 

@@ -1,6 +1,9 @@
 /**
  * market-quotes — latest and previous closes: the daily bar collection, with
  * today's bar taken from the aggregator while the stored copy has yet to land.
+ * Owns: a symbol's latest close, the one before it, and the change between them.
+ * Does NOT own: the forming bar itself (market-live.ts) or bar series
+ * (market-bars.ts).
  */
 import { z } from 'zod';
 
@@ -9,7 +12,7 @@ import type { OhlcvDoc, Quote } from '@ereuna/shared';
 import { marketKey, withCache } from '@/lib/cache.js';
 import { sha256 } from '@/lib/crypto.js';
 import { getDb } from '@/lib/db.js';
-import { readLastCandle } from '@/lib/last-bucket.js';
+import { readLastCandle } from '@/services/market/market-live.js';
 
 /** A daily close as the quote reads it; the timestamp is the bar's UTC day, as an ISO string. */
 type Bar = { close: number; timestamp: string };

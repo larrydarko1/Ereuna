@@ -11,12 +11,12 @@
  */
 import { isMarketHours, sessionClose } from '@ereuna/shared';
 
-import { bucketStart } from '@/aggregate/buckets.js';
 import { closeSession, openBucketCount, seedWeekly, sweep } from '@/aggregate/builder.js';
 import { flush, pendingWrites, type CandleDoc } from '@/aggregate/writer.js';
 import { config } from '@/lib/config.js';
 import { getDb } from '@/lib/db.js';
 import { logger } from '@/lib/logger.js';
+import { bucketStart } from '@/utils/buckets.js';
 
 const WEEKLY_COLLECTION = 'OHCLVData2';
 const DAY_MS = 86_400_000;

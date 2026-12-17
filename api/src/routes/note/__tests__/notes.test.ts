@@ -1,4 +1,3 @@
-import { ObjectId } from 'mongodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { asUser, json, quietLogger, serve, type Harness } from '@/__tests__/support/http.js';
@@ -16,7 +15,6 @@ vi.mock('@/services/note/index.js', () => service);
 const { router } = await import('@/routes/note/notes.js');
 
 const USER = '507f1f77bcf86cd799439011';
-const USER_ID = new ObjectId(USER);
 const ID = '507f191e810c19729de860ea';
 
 let harness: Harness;
@@ -38,13 +36,13 @@ describe('GET /api/notes', () => {
         const response = await harness.call('/api/notes');
 
         expect(response.status).toBe(200);
-        expect(service.getNotePage).toHaveBeenCalledWith(USER_ID, { page: 1, limit: 50, symbol: undefined });
+        expect(service.getNotePage).toHaveBeenCalledWith(USER, { page: 1, limit: 50, symbol: undefined });
     });
 
     it('narrows to a symbol and takes the caller page size', async () => {
         await harness.call('/api/notes?symbol=aapl&page=3&limit=10');
 
-        expect(service.getNotePage).toHaveBeenCalledWith(USER_ID, { page: 3, limit: 10, symbol: 'AAPL' });
+        expect(service.getNotePage).toHaveBeenCalledWith(USER, { page: 3, limit: 10, symbol: 'AAPL' });
     });
 
     it('refuses a page size beyond the route maximum', async () => {
@@ -61,7 +59,7 @@ describe('POST /api/notes', () => {
 
         expect(response.status).toBe(201);
         expect(response.body).toEqual(noteRow({ id: ID }));
-        expect(service.createNote).toHaveBeenCalledWith(USER_ID, 'AAPL', 'buy the dip');
+        expect(service.createNote).toHaveBeenCalledWith(USER, 'AAPL', 'buy the dip');
     });
 
     it('refuses an empty message', async () => {
@@ -85,11 +83,11 @@ describe('POST /api/notes', () => {
 });
 
 describe('PATCH /api/notes/:id', () => {
-    it('passes the id through as an ObjectId', async () => {
+    it('passes the id through as it is', async () => {
         const response = await harness.call(`/api/notes/${ID}`, json({ message: 'revised' }, 'PATCH'));
 
         expect(response.status).toBe(200);
-        expect(service.updateNote).toHaveBeenCalledWith(USER_ID, new ObjectId(ID), 'revised');
+        expect(service.updateNote).toHaveBeenCalledWith(USER, ID, 'revised');
     });
 
     it('refuses an id that is not an ObjectId', async () => {

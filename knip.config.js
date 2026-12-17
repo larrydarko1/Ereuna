@@ -17,7 +17,8 @@ export default knip({
         'api': { project: ['src/**/*.ts!', '*.ts'] },
         // `npm run nightly` and `npm run backfill` start at their own files, behind an env prefix knip does not read
         'worker': { entry: ['src/index.ts!', 'src/nightly.ts!', 'src/backfill.ts!'], project: ['src/**/*.ts!'] },
-        'ingestor': { project: ['src/**/*.ts!'] },
+        // `npm run sim` starts at the simulator, behind an env prefix knip does not read
+        'ingestor': { entry: ['src/index.ts!', 'src/simulator/index.ts!'], project: ['src/**/*.ts!'] },
         'db': { entry: ['migrate-mongo-config.js!', 'migrations/*.js!'], project: ['**/*.{js,ts}'] },
         'packages/shared': {
             project: ['src/**/*.ts!'],

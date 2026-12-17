@@ -6,7 +6,7 @@ const db: { current: DbStub } = { current: fakeDb() };
 
 vi.mock('@/lib/db.js', () => ({ getDb: () => db.current }));
 
-const { loadUniverse } = await import('@/universe.js');
+const { loadUniverse } = await import('@/ingest/universe.js');
 
 beforeEach(() => {
     db.current = fakeDb();

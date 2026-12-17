@@ -21,12 +21,23 @@ here marks a point in development, and its date is the day the number was set.
   Tiingo key without the Fundamentals add-on. Without it every stock's request was refused
   and still counted against the hourly allowance.
 
+### Changed
+
+- The screener's MACD signals use the same exponential moving average as the chart's
+  EMA overlay, started from the average of the first period. The screener used to start
+  it from the first close, so the two could disagree on the same symbol; on a long price
+  history the readings barely move.
+
 ### Fixed
 
 - Search puts a stock ahead of an equally good ETF, fund or crypto match, as it was
   meant to. The boost checked for an asset type the data never stores.
 - The screener no longer lists delisted assets, and its filter ranges and options come
   from listed assets only.
+- A wrong current password or two-factor code in the account settings shows its error
+  and nothing else. The app used to take the refusal for an expired session: it renewed
+  the session and sent the attempt a second time, and signed the user out when the
+  renewal failed.
 
 ### Security
 

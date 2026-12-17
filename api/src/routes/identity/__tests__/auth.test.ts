@@ -1,5 +1,4 @@
 import cookieParser from 'cookie-parser';
-import { ObjectId } from 'mongodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { json, quietLogger, serve, type Harness } from '@/__tests__/support/http.js';
@@ -121,7 +120,7 @@ describe('POST /api/auth/2fa/validate', () => {
 
         expect(response.status).toBe(200);
         expect(service.verify2FATempToken).toHaveBeenCalledWith('temp');
-        expect(service.validateTotpLogin).toHaveBeenCalledWith(new ObjectId(USER), '123456', { rememberMe: false });
+        expect(service.validateTotpLogin).toHaveBeenCalledWith(USER, '123456', { rememberMe: false });
         expect(refreshCookie(response)).toContain('refreshToken=refresh');
     });
 

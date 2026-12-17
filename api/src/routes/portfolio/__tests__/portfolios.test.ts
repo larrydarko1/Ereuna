@@ -1,4 +1,3 @@
-import { ObjectId } from 'mongodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { asUser, json, quietLogger, serve, type Harness } from '@/__tests__/support/http.js';
@@ -22,7 +21,6 @@ const { router } = await import('@/routes/portfolio/portfolios.js');
 const { config } = await import('@/lib/config.js');
 
 const USER = '507f1f77bcf86cd799439011';
-const USER_ID = new ObjectId(USER);
 
 const trade = { action: 'buy', symbol: 'AAPL', shares: 10, price: 180, total: 1800, tradeDate: '2026-03-02' };
 
@@ -50,13 +48,13 @@ describe('reads', () => {
         const response = await harness.call('/api/portfolios');
 
         expect(response.body).toEqual({ items: [portfolioRow()] });
-        expect(service.listPortfolios).toHaveBeenCalledWith(USER_ID);
+        expect(service.listPortfolios).toHaveBeenCalledWith(USER);
     });
 
     it('coerces the slot number out of the path', async () => {
         await harness.call('/api/portfolios/3');
 
-        expect(service.getSummary).toHaveBeenCalledWith(USER_ID, 3);
+        expect(service.getSummary).toHaveBeenCalledWith(USER, 3);
     });
 
     it('refuses a slot that is not an integer', async () => {
@@ -70,7 +68,7 @@ describe('reads', () => {
         const response = await harness.call('/api/portfolios/0', { method: 'DELETE' });
 
         expect(response.status).toBe(204);
-        expect(service.deletePortfolio).toHaveBeenCalledWith(USER_ID, 0);
+        expect(service.deletePortfolio).toHaveBeenCalledWith(USER, 0);
     });
 
     it('exports the log and the summary together', async () => {
@@ -85,7 +83,7 @@ describe('settings', () => {
         const response = await harness.call('/api/portfolios/0/base-value', json({ baseValue: 10000 }, 'PUT'));
 
         expect(response.body).toEqual({ baseValue: 10000 });
-        expect(service.setBaseValue).toHaveBeenCalledWith(USER_ID, 0, 10000);
+        expect(service.setBaseValue).toHaveBeenCalledWith(USER, 0, 10000);
     });
 
     it('refuses a negative base value', async () => {
@@ -125,7 +123,7 @@ describe('settings', () => {
         const response = await harness.call('/api/portfolios/0/benchmarks', json({ symbols: ['spy'] }, 'PUT'));
 
         expect(response.body).toEqual({ benchmarks: ['SPY'] });
-        expect(service.setBenchmarks).toHaveBeenCalledWith(USER_ID, 0, ['SPY']);
+        expect(service.setBenchmarks).toHaveBeenCalledWith(USER, 0, ['SPY']);
     });
 
     it('refuses more benchmarks than a portfolio may carry', async () => {
@@ -142,7 +140,7 @@ describe('POST /api/portfolios/:number/import', () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({ imported: 1 });
-        expect(service.replaceTrades).toHaveBeenCalledWith(USER_ID, 0, [expect.objectContaining({ symbol: 'AAPL' })], {
+        expect(service.replaceTrades).toHaveBeenCalledWith(USER, 0, [expect.objectContaining({ symbol: 'AAPL' })], {
             settings: {},
             declared: {},
         });
@@ -154,7 +152,7 @@ describe('POST /api/portfolios/:number/import', () => {
             json({ trades: [], portfolio: { baseValue: 5000, benchmarks: ['spy'] } }),
         );
 
-        expect(service.replaceTrades).toHaveBeenCalledWith(USER_ID, 0, [], {
+        expect(service.replaceTrades).toHaveBeenCalledWith(USER, 0, [], {
             settings: { baseValue: 5000, benchmarks: ['SPY'] },
             declared: {},
         });
@@ -166,7 +164,7 @@ describe('POST /api/portfolios/:number/import', () => {
             json({ trades: [], portfolio: { stats: null, valueHistory: [{ date: '2026-03-02', value: 10 }] } }),
         );
 
-        expect(service.replaceTrades).toHaveBeenCalledWith(USER_ID, 0, [], {
+        expect(service.replaceTrades).toHaveBeenCalledWith(USER, 0, [], {
             settings: {},
             declared: { valueHistory: [{ date: '2026-03-02', value: 10 }] },
         });
@@ -203,7 +201,7 @@ describe('POST /api/portfolios/:number/import', () => {
 
         await harness.call('/api/portfolios/0/import', json({ trades: [], portfolio: { stats } }));
 
-        expect(service.replaceTrades).toHaveBeenCalledWith(USER_ID, 0, [], { settings: {}, declared: { stats } });
+        expect(service.replaceTrades).toHaveBeenCalledWith(USER, 0, [], { settings: {}, declared: { stats } });
     });
 
     it('refuses an import beyond the row cap', async () => {

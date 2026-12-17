@@ -15,8 +15,8 @@ import {
     extremes,
     MIN_CAGR_YEARS,
     round,
+    latestSma,
     rsi,
-    sma,
 } from '@/utils/indicators.js';
 
 type Ranking = { symbol: string; change: number };
@@ -93,12 +93,12 @@ function metricsFor(asset: Asset, bars: Series, lifetime: LifetimeStats | undefi
         'RSI': round(rsi(closes), 2),
         'Gap': round(percent(changeOver(closes, 1)), 2),
 
-        ...Object.fromEntries(MA_PERIODS.map((period) => [`MA${period}`, round(sma(closes, period), 2)])),
+        ...Object.fromEntries(MA_PERIODS.map((period) => [`MA${period}`, round(latestSma(closes, period), 2)])),
 
-        'AvgVolume1W': whole(sma(volumes, WEEK)),
-        'AvgVolume1M': whole(sma(volumes, MONTH)),
-        'AvgVolume6M': whole(sma(volumes, SIX_MONTHS)),
-        'AvgVolume1Y': whole(sma(volumes, YEAR)),
+        'AvgVolume1W': whole(latestSma(volumes, WEEK)),
+        'AvgVolume1M': whole(latestSma(volumes, MONTH)),
+        'AvgVolume6M': whole(latestSma(volumes, SIX_MONTHS)),
+        'AvgVolume1Y': whole(latestSma(volumes, YEAR)),
         'RelVolume1W': relativeVolume(volumes, WEEK),
         'RelVolume1M': relativeVolume(volumes, MONTH),
         'RelVolume6M': relativeVolume(volumes, SIX_MONTHS),
@@ -140,7 +140,7 @@ function metricsFor(asset: Asset, bars: Series, lifetime: LifetimeStats | undefi
 function relativeVolume(volumes: readonly number[], period: number): number | null {
     if (volumes.length < period + 1) return null;
     const current = volumes[volumes.length - 1];
-    const baseline = sma(volumes.slice(0, volumes.length - 1), period);
+    const baseline = latestSma(volumes.slice(0, volumes.length - 1), period);
     if (current === undefined || baseline === null || baseline === 0) return null;
     return round(current / baseline, 1);
 }

@@ -1,23 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AGGREGATE_CHANNEL_PATTERN } from '@ereuna/shared';
+import { AGGREGATE_CHANNEL_PATTERN, BUCKET_MS, lastCandleKey } from '@ereuna/shared';
 
-import type { BucketSink } from '@/gateway/market-feed.js';
+import { fakeRedis, type RedisStub } from '@/__tests__/support/redis.js';
+import type { BucketSink } from '@/services/market/market-live.js';
 
 type Handler = (...args: unknown[]) => void;
 
-/** A stand-in for the dedicated subscriber connection `startMarketFeed` opens. */
+/** A stand-in for the subscriber connection `startMarketFeed` asks lib/redis for. */
 class FakeSubscriber {
     static last: FakeSubscriber | undefined;
     readonly handlers = new Map<string, Handler>();
-    readonly options: unknown;
     disconnected = 0;
     quits = 0;
     subscribeError: Error | null = null;
     patterns: string[] = [];
 
-    constructor(options: unknown) {
-        this.options = options;
+    constructor() {
         this.subscribeError = state.subscribeError;
         FakeSubscriber.last = this;
     }
@@ -47,9 +46,9 @@ class FakeSubscriber {
     }
 }
 
-vi.mock('ioredis', () => ({ Redis: FakeSubscriber }));
 const state: { subscribeError: Error | null } = { subscribeError: null };
-
+const redis: { current: RedisStub } = { current: fakeRedis() };
+vi.mock('@/lib/redis.js', () => ({ getRedis: () => redis.current, createSubscriber: () => new FakeSubscriber() }));
 const logs: { level: string; message: string }[] = [];
 vi.mock('@/lib/logger.js', () => ({
     logger: {
@@ -60,7 +59,7 @@ vi.mock('@/lib/logger.js', () => ({
     },
 }));
 
-const { startMarketFeed, stopMarketFeed } = await import('@/gateway/market-feed.js');
+const { readLastCandle, startMarketFeed, stopMarketFeed } = await import('@/services/market/market-live.js');
 
 const bucket = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
     tickerID: 'aapl',
@@ -80,13 +79,64 @@ const subscriber = (): FakeSubscriber => {
 };
 
 beforeEach(() => {
+    redis.current = fakeRedis();
     state.subscribeError = null;
     logs.length = 0;
     FakeSubscriber.last = undefined;
+    vi.useRealTimers();
 });
 
 afterEach(async () => {
     await stopMarketFeed();
+});
+
+describe('readLastCandle', () => {
+    it("reads the aggregator's own key", async () => {
+        await readLastCandle('AAPL', '1m');
+
+        expect(redis.current.get).toHaveBeenCalledWith(lastCandleKey('AAPL', '1m'));
+    });
+
+    it('answers with the bucket while it is still the live one', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-03-02T14:30:30Z'));
+        redis.current.store.set(lastCandleKey('AAPL', '1m'), JSON.stringify(bucket()));
+
+        await expect(readLastCandle('AAPL', '1m')).resolves.toMatchObject({ tickerID: 'AAPL', close: 1.5 });
+    });
+
+    it('drops a bucket older than one bucket width — that is not the live bar', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(Date.parse('2026-03-02T14:30:00Z') + BUCKET_MS['1m']));
+        redis.current.store.set(lastCandleKey('AAPL', '1m'), JSON.stringify(bucket()));
+
+        await expect(readLastCandle('AAPL', '1m')).resolves.toBeNull();
+    });
+
+    it('drops a bucket stamped in the future', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-03-02T14:00:00Z'));
+        redis.current.store.set(lastCandleKey('AAPL', '1m'), JSON.stringify(bucket()));
+
+        await expect(readLastCandle('AAPL', '1m')).resolves.toBeNull();
+    });
+
+    it('answers null when nothing is stored', async () => {
+        await expect(readLastCandle('AAPL', '1m')).resolves.toBeNull();
+    });
+
+    it('answers null when the stored payload is not a usable bucket', async () => {
+        redis.current.store.set(lastCandleKey('AAPL', '1m'), 'nonsense');
+
+        await expect(readLastCandle('AAPL', '1m')).resolves.toBeNull();
+    });
+
+    it('answers null and logs when Redis is unreachable', async () => {
+        redis.current.breakAll();
+
+        await expect(readLastCandle('AAPL', '1m')).resolves.toBeNull();
+        expect(logs).toContainEqual({ level: 'warn', message: 'Last-candle read failed' });
+    });
 });
 
 describe('startMarketFeed', () => {
@@ -96,25 +146,12 @@ describe('startMarketFeed', () => {
         expect(subscriber().patterns).toEqual([AGGREGATE_CHANNEL_PATTERN]);
     });
 
-    it('opens its own connection, because a subscriber may not issue ordinary commands', async () => {
-        await startMarketFeed(() => {});
-
-        expect(subscriber().options).toMatchObject({ maxRetriesPerRequest: null });
-    });
-
     it('does not throw when the subscribe fails — history serves either way', async () => {
         state.subscribeError = new Error('connection refused');
 
         await expect(startMarketFeed(() => {})).resolves.toBeUndefined();
         expect(subscriber().disconnected).toBe(1);
         expect(logs.some((line) => line.level === 'error')).toBe(true);
-    });
-
-    it('logs a connection error rather than letting it reach the process', async () => {
-        await startMarketFeed(() => {});
-        subscriber().emit('error', new Error('reset by peer'));
-
-        expect(logs).toContainEqual({ level: 'error', message: 'Market feed subscriber error' });
     });
 
     it('hands each published bucket to the sink', async () => {

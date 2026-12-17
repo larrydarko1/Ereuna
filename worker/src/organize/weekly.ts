@@ -3,12 +3,12 @@ import type { Document } from 'mongodb';
 
 import type { OhlcvDoc } from '@ereuna/shared';
 
-import { bucketStart } from '@/aggregate/buckets.js';
 import { replaceBars } from '@/lib/candle-store.js';
 import { config } from '@/lib/config.js';
 import { getDb } from '@/lib/db.js';
 import { logger } from '@/lib/logger.js';
 import { chunk } from '@/organize/universe.js';
+import { bucketStart } from '@/utils/buckets.js';
 
 const WEEKLY_COLLECTION = 'OHCLVData2';
 

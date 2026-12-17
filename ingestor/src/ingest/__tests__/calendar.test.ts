@@ -19,7 +19,7 @@ vi.mock('@/lib/logger.js', () => ({
     },
 }));
 
-const { getHolidays, isHoliday, isMarketHours } = await import('@/calendar.js');
+const { getHolidays, isHoliday, isMarketHours } = await import('@/ingest/calendar.js');
 
 beforeEach(() => {
     db.current = fakeDb();

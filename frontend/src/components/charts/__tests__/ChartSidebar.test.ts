@@ -98,6 +98,7 @@ describe('ChartSidebar', () => {
     });
 
     it('goes back to the four most recent for the next instrument', async () => {
+        api.on('GET /api/market/MSFT/financials', { symbol: 'MSFT', annual: [], quarterly: [] });
         const wrapper = await sidebar({ events: events(9) });
         await wrapper.findAll('.actions__more')[0]?.trigger('click');
 

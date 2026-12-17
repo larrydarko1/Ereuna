@@ -1,5 +1,4 @@
 import jwt from 'jsonwebtoken';
-import { ObjectId } from 'mongodb';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { quietLogger, serve, type Harness } from '@/__tests__/support/http.js';
@@ -112,8 +111,8 @@ describe('optionalAuth', () => {
 });
 
 describe('authedUserId', () => {
-    it('converts the resolved id into an ObjectId', () => {
-        expect(authedUserId({ userId: USER_ID })).toEqual(new ObjectId(USER_ID));
+    it('returns the resolved id as a string, for the service to convert', () => {
+        expect(authedUserId({ userId: USER_ID })).toBe(USER_ID);
     });
 
     // The request, not the bare id: an unauthenticated request has no `userId`

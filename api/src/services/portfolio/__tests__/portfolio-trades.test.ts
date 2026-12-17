@@ -137,18 +137,18 @@ beforeEach(() => {
 
 describe('getTradePage', () => {
     it('reads one portfolio for one user', async () => {
-        await getTradePage(USER_ID, 0, { page: 1, limit: 10 });
+        await getTradePage(USER_ID.toHexString(), 0, { page: 1, limit: 10 });
         expect(db.current.of('Trades').filters[0]).toEqual({ userId: USER_ID, portfolioNumber: 0 });
     });
 
     it('narrows to one symbol when asked', async () => {
-        await getTradePage(USER_ID, 0, { page: 1, limit: 10, symbol: 'AAPL' });
+        await getTradePage(USER_ID.toHexString(), 0, { page: 1, limit: 10, symbol: 'AAPL' });
         expect(db.current.of('Trades').filters[0]).toEqual({ userId: USER_ID, portfolioNumber: 0, symbol: 'AAPL' });
     });
 
     it('reports the page it served alongside the total', async () => {
         db.current = fakeDb({ Trades: [stored(), stored()] });
-        await expect(getTradePage(USER_ID, 0, { page: 2, limit: 10 })).resolves.toMatchObject({
+        await expect(getTradePage(USER_ID.toHexString(), 0, { page: 2, limit: 10 })).resolves.toMatchObject({
             total: 2,
             page: 2,
             limit: 10,
@@ -158,7 +158,7 @@ describe('getTradePage', () => {
     /** The whole row, so a field added to the document cannot leak onto the wire. */
     it('renders the rows rather than the raw documents', async () => {
         db.current = fakeDb({ Trades: [stored()] });
-        const page = await getTradePage(USER_ID, 0, { page: 1, limit: 10 });
+        const page = await getTradePage(USER_ID.toHexString(), 0, { page: 1, limit: 10 });
 
         expect(page.items[0]).toEqual({
             id: TRADE_ID.toHexString(),
@@ -176,7 +176,7 @@ describe('getTradePage', () => {
 
 describe('addTrade', () => {
     it('validates the candidate log, then writes and rebuilds', async () => {
-        await addTrade(USER_ID, 0, input());
+        await addTrade(USER_ID.toHexString(), 0, input());
 
         expect(calls.validated[0]?.trades).toHaveLength(1);
         expect(calls.validated[0]?.leverage).toBe(2);
@@ -185,30 +185,30 @@ describe('addTrade', () => {
     });
 
     it('reads, writes and rebuilds in one transaction', async () => {
-        await addTrade(USER_ID, 0, input());
+        await addTrade(USER_ID.toHexString(), 0, input());
         expect(calls.transactions).toBe(1);
         expect(sessionsUsed()).toEqual(new Set([db.session]));
     });
 
     it('validates against the whole log, so a back-dated trade is checked in its own place', async () => {
         state.existing = [stored()];
-        await addTrade(USER_ID, 0, input({ tradeDate: new Date('2020-01-01T00:00:00.000Z') }));
+        await addTrade(USER_ID.toHexString(), 0, input({ tradeDate: new Date('2020-01-01T00:00:00.000Z') }));
         expect(calls.validated[0]?.trades).toHaveLength(2);
     });
 
     it('settles the default commission onto the row, so a later change cannot re-price it', async () => {
-        await addTrade(USER_ID, 0, input({ commission: null }));
+        await addTrade(USER_ID.toHexString(), 0, input({ commission: null }));
         expect(at(db.current.of('Trades').writes[0]?.args, 0, 'commission')).toBe(4.95);
     });
 
     it('keeps a commission the client stated', async () => {
-        await addTrade(USER_ID, 0, input({ commission: 0 }));
+        await addTrade(USER_ID.toHexString(), 0, input({ commission: 0 }));
         expect(at(db.current.of('Trades').writes[0]?.args, 0, 'commission')).toBe(0);
     });
 
     it('checks the symbol exists', async () => {
         state.unknownSymbols = new Set(['NOPE']);
-        await expect(addTrade(USER_ID, 0, input({ symbol: 'NOPE' }))).rejects.toMatchObject({
+        await expect(addTrade(USER_ID.toHexString(), 0, input({ symbol: 'NOPE' }))).rejects.toMatchObject({
             code: 'ASSET_NOT_FOUND',
         });
         expect(db.current.of('Trades').writes).toEqual([]);
@@ -216,32 +216,36 @@ describe('addTrade', () => {
     });
 
     it('looks up no symbol for a cash movement', async () => {
-        await addTrade(USER_ID, 0, input({ symbol: null, action: 'deposit' }));
+        await addTrade(USER_ID.toHexString(), 0, input({ symbol: null, action: 'deposit' }));
         expect(calls.assets).toEqual([]);
     });
 
     it('refuses a future-dated trade — it would price against bars that do not exist', async () => {
         const tomorrow = new Date(Date.now() + 86_400_000);
-        await expect(addTrade(USER_ID, 0, input({ tradeDate: tomorrow }))).rejects.toMatchObject({
+        await expect(addTrade(USER_ID.toHexString(), 0, input({ tradeDate: tomorrow }))).rejects.toMatchObject({
             code: 'INVALID_TRADE_DATE',
         });
     });
 
     it('refuses once the log is at the trade limit', async () => {
         state.existing = Array.from({ length: config.limits.tradesPerPortfolio }, () => stored());
-        await expect(addTrade(USER_ID, 0, input())).rejects.toMatchObject({ code: 'TRADE_LIMIT_REACHED' });
+        await expect(addTrade(USER_ID.toHexString(), 0, input())).rejects.toMatchObject({
+            code: 'TRADE_LIMIT_REACHED',
+        });
     });
 
     it('writes nothing when the candidate log does not hold up', async () => {
         state.violation = new AppError(422, 'INSUFFICIENT_BUYING_POWER', 'short');
-        await expect(addTrade(USER_ID, 0, input())).rejects.toMatchObject({ code: 'INSUFFICIENT_BUYING_POWER' });
+        await expect(addTrade(USER_ID.toHexString(), 0, input())).rejects.toMatchObject({
+            code: 'INSUFFICIENT_BUYING_POWER',
+        });
         expect(db.current.of('Trades').writes).toEqual([]);
         expect(calls.rebuilt).toBe(0);
     });
 
     it('returns the row the client can render immediately', async () => {
         db.current.of('Trades').results.insertOne = { acknowledged: true, insertedId: TRADE_ID };
-        await expect(addTrade(USER_ID, 0, input())).resolves.toMatchObject({
+        await expect(addTrade(USER_ID.toHexString(), 0, input())).resolves.toMatchObject({
             id: TRADE_ID.toHexString(),
             symbol: 'AAPL',
             commission: 4.95,
@@ -256,7 +260,7 @@ describe('updateTrade', () => {
     });
 
     it('replays the log with the edit swapped in for the original', async () => {
-        await updateTrade(USER_ID, 0, TRADE_ID, input({ shares: 5, total: 500 }));
+        await updateTrade(USER_ID.toHexString(), 0, TRADE_ID.toHexString(), input({ shares: 5, total: 500 }));
         const candidate = calls.validated[0]?.trades ?? [];
         expect(candidate).toHaveLength(1);
         expect(db.current.of('Trades').writes[0]?.method).toBe('updateOne');
@@ -264,7 +268,7 @@ describe('updateTrade', () => {
     });
 
     it('reads the original, writes and rebuilds in one transaction', async () => {
-        await updateTrade(USER_ID, 0, TRADE_ID, input());
+        await updateTrade(USER_ID.toHexString(), 0, TRADE_ID.toHexString(), input());
         expect(calls.transactions).toBe(1);
         expect(sessionsUsed()).toEqual(new Set([db.session]));
         expect(db.current.of('Trades').findOne).toHaveBeenCalledWith(
@@ -274,12 +278,12 @@ describe('updateTrade', () => {
     });
 
     it('keeps the original creation time, so same-day ordering does not shift', async () => {
-        await updateTrade(USER_ID, 0, TRADE_ID, input());
+        await updateTrade(USER_ID.toHexString(), 0, TRADE_ID.toHexString(), input());
         expect(calls.validated[0]?.trades[0]?.createdAt).toEqual(new Date('2026-01-01T00:00:00.000Z'));
     });
 
     it('scopes the write to the owner as well as the id', async () => {
-        await updateTrade(USER_ID, 0, TRADE_ID, input());
+        await updateTrade(USER_ID.toHexString(), 0, TRADE_ID.toHexString(), input());
         expect(db.current.of('Trades').writes[0]?.args[0]).toEqual({
             _id: TRADE_ID,
             userId: USER_ID,
@@ -290,19 +294,25 @@ describe('updateTrade', () => {
     it('refuses a trade that is not there', async () => {
         db.current = fakeDb({ Trades: [] });
         db.current.of('Trades').results.findOne = null;
-        await expect(updateTrade(USER_ID, 0, TRADE_ID, input())).rejects.toMatchObject({ code: 'TRADE_NOT_FOUND' });
+        await expect(updateTrade(USER_ID.toHexString(), 0, TRADE_ID.toHexString(), input())).rejects.toMatchObject({
+            code: 'TRADE_NOT_FOUND',
+        });
     });
 
     it('refuses a future date', async () => {
         const tomorrow = new Date(Date.now() + 86_400_000);
-        await expect(updateTrade(USER_ID, 0, TRADE_ID, input({ tradeDate: tomorrow }))).rejects.toMatchObject({
+        await expect(
+            updateTrade(USER_ID.toHexString(), 0, TRADE_ID.toHexString(), input({ tradeDate: tomorrow })),
+        ).rejects.toMatchObject({
             code: 'INVALID_TRADE_DATE',
         });
     });
 
     it('writes nothing when the edited log does not hold up', async () => {
         state.violation = new AppError(422, 'INSUFFICIENT_SHARES', 'short');
-        await expect(updateTrade(USER_ID, 0, TRADE_ID, input())).rejects.toBe(state.violation);
+        await expect(updateTrade(USER_ID.toHexString(), 0, TRADE_ID.toHexString(), input())).rejects.toBe(
+            state.violation,
+        );
         expect(db.current.of('Trades').writes).toEqual([]);
     });
 });
@@ -314,60 +324,65 @@ describe('deleteTrade', () => {
     });
 
     it('replays the log without the trade before removing it', async () => {
-        await deleteTrade(USER_ID, 0, TRADE_ID);
+        await deleteTrade(USER_ID.toHexString(), 0, TRADE_ID.toHexString());
         expect(calls.validated[0]?.trades).toEqual([]);
         expect(db.current.of('Trades').writes[0]?.method).toBe('deleteOne');
         expect(calls.rebuilt).toBe(1);
     });
 
     it('reads, deletes and rebuilds in one transaction', async () => {
-        await deleteTrade(USER_ID, 0, TRADE_ID);
+        await deleteTrade(USER_ID.toHexString(), 0, TRADE_ID.toHexString());
         expect(calls.transactions).toBe(1);
         expect(sessionsUsed()).toEqual(new Set([db.session]));
     });
 
     it('refuses to delete a trade that would leave the log inconsistent', async () => {
         state.violation = new AppError(422, 'INSUFFICIENT_BUYING_POWER', 'short');
-        await expect(deleteTrade(USER_ID, 0, TRADE_ID)).rejects.toBe(state.violation);
+        await expect(deleteTrade(USER_ID.toHexString(), 0, TRADE_ID.toHexString())).rejects.toBe(state.violation);
         expect(db.current.of('Trades').writes).toEqual([]);
     });
 
     it('refuses a trade that is not there', async () => {
         db.current = fakeDb({ Trades: [] });
         db.current.of('Trades').results.findOne = null;
-        await expect(deleteTrade(USER_ID, 0, TRADE_ID)).rejects.toMatchObject({ code: 'TRADE_NOT_FOUND' });
+        await expect(deleteTrade(USER_ID.toHexString(), 0, TRADE_ID.toHexString())).rejects.toMatchObject({
+            code: 'TRADE_NOT_FOUND',
+        });
     });
 });
 
 describe('replaceTrades', () => {
     it('writes the settings first, because they are what the incoming log is judged by', async () => {
-        await replaceTrades(USER_ID, 0, [input()], { settings: { leverage: 4 } });
+        await replaceTrades(USER_ID.toHexString(), 0, [input()], { settings: { leverage: 4 } });
         expect(calls.settings).toEqual([{ leverage: 4 }]);
     });
 
     it('replays the whole file before anything is written', async () => {
         state.violation = new AppError(422, 'INSUFFICIENT_BUYING_POWER', 'short');
-        await expect(replaceTrades(USER_ID, 0, [input()])).rejects.toBe(state.violation);
+        await expect(replaceTrades(USER_ID.toHexString(), 0, [input()])).rejects.toBe(state.violation);
         expect(db.current.of('Trades').writes).toEqual([]);
         expect(calls.rebuilt).toBe(0);
     });
 
     it('replaces the log and reports how many rows it stored', async () => {
-        await expect(replaceTrades(USER_ID, 0, [input(), input()])).resolves.toBe(2);
+        await expect(replaceTrades(USER_ID.toHexString(), 0, [input(), input()])).resolves.toBe(2);
         const writes = db.current.of('Trades').writes;
         expect(writes[0]?.method).toBe('deleteMany');
         expect(writes[1]?.method).toBe('insertMany');
     });
 
     it('writes the settings, the new log and the declared record in one transaction', async () => {
-        await replaceTrades(USER_ID, 0, [input()], { settings: { leverage: 4 }, declared: { valueHistory: [] } });
+        await replaceTrades(USER_ID.toHexString(), 0, [input()], {
+            settings: { leverage: 4 },
+            declared: { valueHistory: [] },
+        });
         expect(calls.transactions).toBe(1);
         expect(sessionsUsed()).toEqual(new Set([db.session]));
     });
 
     it('checks the whole file before it opens the slot', async () => {
         state.unknownSymbols = new Set(['NOPE']);
-        await expect(replaceTrades(USER_ID, 0, [input({ symbol: 'NOPE' })])).rejects.toMatchObject({
+        await expect(replaceTrades(USER_ID.toHexString(), 0, [input({ symbol: 'NOPE' })])).rejects.toMatchObject({
             code: 'ASSET_NOT_FOUND',
         });
         expect(calls.transactions).toBe(0);
@@ -375,36 +390,40 @@ describe('replaceTrades', () => {
     });
 
     it('clears the log for an empty import without inserting anything', async () => {
-        await expect(replaceTrades(USER_ID, 0, [])).resolves.toBe(0);
+        await expect(replaceTrades(USER_ID.toHexString(), 0, [])).resolves.toBe(0);
         expect(db.current.of('Trades').writes.map((w) => w.method)).toEqual(['deleteMany']);
     });
 
     it('orders same-day rows by their position in the file', async () => {
-        await replaceTrades(USER_ID, 0, [input(), input(), input()]);
+        await replaceTrades(USER_ID.toHexString(), 0, [input(), input(), input()]);
         const times = calls.validated[0]?.trades.map((trade) => trade.createdAt.getTime()) ?? [];
         expect([...times].sort((a, b) => a - b)).toEqual(times);
         expect(new Set(times).size).toBe(3);
     });
 
     it('checks each distinct symbol once', async () => {
-        await replaceTrades(USER_ID, 0, [input(), input(), input({ symbol: 'MSFT' })]);
+        await replaceTrades(USER_ID.toHexString(), 0, [input(), input(), input({ symbol: 'MSFT' })]);
         expect(calls.assets).toEqual(['AAPL', 'MSFT']);
     });
 
     it('applies the declared record after the rebuild, so it wins over the replayed one', async () => {
-        await replaceTrades(USER_ID, 0, [input()], { declared: { valueHistory: [] } });
+        await replaceTrades(USER_ID.toHexString(), 0, [input()], { declared: { valueHistory: [] } });
         expect(calls.rebuilt).toBe(1);
         expect(calls.declared).toEqual([{ valueHistory: [] }]);
     });
 
     it('refuses a file longer than the trade limit', async () => {
         const many = Array.from({ length: config.limits.tradesPerPortfolio + 1 }, () => input());
-        await expect(replaceTrades(USER_ID, 0, many)).rejects.toMatchObject({ code: 'TRADE_LIMIT_REACHED' });
+        await expect(replaceTrades(USER_ID.toHexString(), 0, many)).rejects.toMatchObject({
+            code: 'TRADE_LIMIT_REACHED',
+        });
     });
 
     it('refuses a file carrying a future-dated row', async () => {
         const tomorrow = new Date(Date.now() + 86_400_000);
-        await expect(replaceTrades(USER_ID, 0, [input(), input({ tradeDate: tomorrow })])).rejects.toMatchObject({
+        await expect(
+            replaceTrades(USER_ID.toHexString(), 0, [input(), input({ tradeDate: tomorrow })]),
+        ).rejects.toMatchObject({
             code: 'INVALID_TRADE_DATE',
         });
     });

@@ -9,8 +9,9 @@
  */
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { ObjectId } from 'mongodb';
 import { z } from 'zod';
+
+import { mongoId } from '@ereuna/shared';
 
 import { AppError } from '@/lib/app-error.js';
 import { config } from '@/lib/config.js';
@@ -25,18 +26,18 @@ export type AuthRequest = Request & {
  * same `sub`, and must not open a session the second factor has not.
  */
 const accessClaimsSchema = z.object({
-    sub: z.string().refine((sub) => ObjectId.isValid(sub)),
+    sub: mongoId('sub'),
     type: z.string().optional(),
 });
 
-export function authedUserId(req: Pick<AuthRequest, 'userId'>): ObjectId {
+export function authedUserId(req: Pick<AuthRequest, 'userId'>): string {
     if (req.userId === undefined || req.userId === '') {
         throw new AppError(401, 'MISSING_TOKEN', 'Missing bearer token', {
             logContext: { op: 'auth.token' },
             securityEvent: true,
         });
     }
-    return new ObjectId(req.userId);
+    return req.userId;
 }
 
 export function requireAuth(req: AuthRequest, _res: Response, next: NextFunction): void {

@@ -3,7 +3,7 @@
  * One Socket.IO server for the whole API, attached to the existing HTTP server
  * rather than a second listener. It is the only thing that pushes: nothing
  * outside this directory holds an `io` handle, and no service emits.
- * Every socket joins rooms, never queues. `market-feed` holds one Redis
+ * Every socket joins rooms, never queues. The market service holds one Redis
  * subscription for the whole process and this fans each bucket into the rooms
  * that want it, so a thousand charts on one symbol cost one Redis message.
  * **There is no Redis adapter, deliberately.** The adapter exists to route an
@@ -52,14 +52,18 @@ import {
     type ServerToClientEvents,
 } from '@ereuna/shared';
 
-import { startMarketFeed, stopMarketFeed } from '@/gateway/market-feed.js';
 import { clearValuations, forgetValuation, repriceValuations, startValuation } from '@/gateway/portfolio-valuation.js';
 import { config } from '@/lib/config.js';
-import { readLastCandle } from '@/lib/last-bucket.js';
 import { logger } from '@/lib/logger.js';
 import { consumeTokenBucket, type TokenBucketOptions } from '@/lib/token-bucket.js';
 import { verifyAccessToken } from '@/middleware/auth.js';
-import { latestCloses, percentChange } from '@/services/market/index.js';
+import {
+    latestCloses,
+    percentChange,
+    readLastCandle,
+    startMarketFeed,
+    stopMarketFeed,
+} from '@/services/market/index.js';
 
 /** What this gateway keeps on each socket; `userId` is set once the handshake token checks out. */
 type FeedData = {
