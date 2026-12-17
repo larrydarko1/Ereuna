@@ -30,8 +30,8 @@ type RedisSettings = {
     lazyConnect?: boolean;
 };
 
-/** Long enough for a replica set election, short enough that a wrong URI fails the boot rather than hanging it. */
-const SERVER_SELECTION_TIMEOUT_MS = 5000;
+/** Outlasts a replica set election (typically up to 12 s), so a failover waits for the new primary instead of failing requests; still short enough that a wrong URI fails the boot. */
+const SERVER_SELECTION_TIMEOUT_MS = 15_000;
 
 /** Nothing is opened until `connect`, and `get` throws until it has resolved — no caller can reach a half-open client. */
 export function mongoConnection(
