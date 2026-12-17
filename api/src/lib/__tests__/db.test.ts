@@ -1,3 +1,4 @@
+import type { MongoClientOptions } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { INDEXES } from '@ereuna/shared';
@@ -8,10 +9,17 @@ vi.mock('@/lib/logger.js', () => ({
     logger: { info: (): void => {}, warn: (): void => {}, error: (): void => {}, debug: (): void => {} },
 }));
 
-const state: { connectError: Error | null; closed: number; lastUri: string | null; db: DbStub } = {
+const state: {
+    connectError: Error | null;
+    closed: number;
+    lastUri: string | null;
+    lastOptions: MongoClientOptions | undefined;
+    db: DbStub;
+} = {
     connectError: null,
     closed: 0,
     lastUri: null,
+    lastOptions: undefined,
     db: fakeDb(),
 };
 const { config } = await import('@/lib/config.js');
@@ -31,9 +39,10 @@ vi.mock('mongodb', async (importOriginal) => ({
     MongoClient: class {
         readonly uri: string;
 
-        constructor(uri: string) {
+        constructor(uri: string, options?: MongoClientOptions) {
             this.uri = uri;
             state.lastUri = uri;
+            state.lastOptions = options;
         }
         connect(): Promise<void> {
             return state.connectError === null ? Promise.resolve() : Promise.reject(state.connectError);
@@ -52,6 +61,7 @@ beforeEach(async () => {
     state.connectError = null;
     state.closed = 0;
     state.lastUri = null;
+    state.lastOptions = undefined;
     state.db = fakeDb();
     vi.resetModules();
     db = await import('@/lib/db.js');
@@ -72,6 +82,12 @@ describe('connectDb', () => {
     it('opens the configured uri', async () => {
         await db.connectDb();
         expect(state.lastUri).toBe(config.mongo.uri);
+    });
+
+    it('waits out a replica set election before giving up on the primary', async () => {
+        await db.connectDb();
+        // MongoDB's docs put a typical election at up to 12 seconds
+        expect(state.lastOptions?.serverSelectionTimeoutMS).toBeGreaterThan(12_000);
     });
 
     it('applies every index in the manifest before it resolves', async () => {

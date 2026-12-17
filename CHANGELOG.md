@@ -38,6 +38,9 @@ here marks a point in development, and its date is the day the number was set.
   and nothing else. The app used to take the refusal for an expired session: it renewed
   the session and sent the attempt a second time, and signed the user out when the
   renewal failed.
+- When the MongoDB primary goes down, the API and the worker wait up to 15 seconds for
+  the replica set to elect a new one, instead of failing every database call after 5.
+  An election typically takes up to 12 seconds.
 
 ### Security
 
