@@ -19,7 +19,7 @@ import { runNightly } from '@/organize/index.js';
 connectDb()
     .then(() => ensureIndexes([...OHLCV_INDEXES, ...REFERENCE_INDEXES]))
     .then(runNightly)
-    .then((summary) => (summary !== null && summary.failed.length === 0 ? 0 : 1))
+    .then((summary) => (summary?.failed.length === 0 ? 0 : 1))
     .catch((err: unknown) => {
         logger.fatal({ err }, 'Nightly run failed');
         return 1;

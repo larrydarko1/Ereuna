@@ -525,14 +525,11 @@ export class PaneWidget implements IDestroyable, MouseEventHandlers {
     ): void {
         const state = getNotNull(this._state);
         const hoveredSource = state.model().hoveredSource();
-        const isHovered = hoveredSource !== null && hoveredSource.source === source;
-        const objecId =
-            hoveredSource !== null && isHovered && hoveredSource.object !== undefined
-                ? hoveredSource.object.hitTestData
-                : undefined;
+        const isHovered = hoveredSource?.source === source;
+        const objectId = isHovered ? hoveredSource.object?.hitTestData : undefined;
 
         const drawRendererFn = (renderer: IPaneRenderer): void =>
-            drawFn(renderer, target, { isHovered, hitTestData: objecId });
+            drawFn(renderer, target, { isHovered, hitTestData: objectId });
         drawSourcePaneViews(paneViewsGetter, drawRendererFn, source, state);
     }
 
