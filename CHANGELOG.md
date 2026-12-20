@@ -27,6 +27,10 @@ here marks a point in development, and its date is the day the number was set.
   EMA overlay, started from the average of the first period. The screener used to start
   it from the first close, so the two could disagree on the same symbol; on a long price
   history the readings barely move.
+- The API, the worker and the ingestor no longer read a `.env` file themselves. In
+  development their npm scripts hand it to Node; in a deployment their settings come only
+  from the environment it sets, so a stray `.env` beside the build can't fill in a setting
+  the deployment forgot.
 
 ### Fixed
 

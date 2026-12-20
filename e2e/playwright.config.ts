@@ -8,14 +8,16 @@
  * the test database, so nothing here waits on a nightly run or a live feed.
  */
 import { defineConfig, devices } from '@playwright/test';
-import { config as loadEnv } from 'dotenv';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { parseEnv } from 'node:util';
 import { FRONTEND_URL, API_URL, API_LOG } from './support/constants';
 
 const e2eDir = import.meta.dirname;
-// `quiet` because anything that loads this config inherits its stdout, and
-// dotenv's banner is enough to make a tool reading JSON off this process fail
-const e2eEnv = loadEnv({ path: resolve(e2eDir, '.env.e2e'), quiet: true }).parsed ?? {};
+const e2eEnvFile = resolve(e2eDir, '.env.e2e');
+const e2eEnv = parseEnv(readFileSync(e2eEnvFile, 'utf8'));
+// The test workers read it too; a variable already set still wins
+process.loadEnvFile(e2eEnvFile);
 
 export default defineConfig({
     testDir: './tests',
@@ -34,7 +36,8 @@ export default defineConfig({
     webServer: [
         {
             name: 'api',
-            command: 'npm --workspace api run dev',
+            // Not the dev script: its --env-file would fill what e2e/.env.e2e leaves unset from api/.env
+            command: 'npm --workspace api exec -- tsx src/index.ts',
             cwd: resolve(e2eDir, '..'),
             url: `${API_URL}/healthz`,
             reuseExistingServer: !process.env['CI'],

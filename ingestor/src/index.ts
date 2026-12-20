@@ -8,7 +8,6 @@
  * upstream and write every trade to the stream twice, and the aggregator has no
  * way to tell the copies apart.
  */
-import 'dotenv/config';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { startProbeServer } from '@ereuna/shared/service/probes';

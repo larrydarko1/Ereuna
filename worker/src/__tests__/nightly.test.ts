@@ -4,7 +4,6 @@ import { OHLCV_INDEXES, REFERENCE_INDEXES } from '@ereuna/shared';
 
 import { fakeDb, type DbStub } from '@/__tests__/support/mongo.js';
 
-vi.mock('dotenv/config', () => ({}));
 /**
  * The one-shot runs on import, like the worker's own entry: each test imports
  * it afresh and asserts on what that import did, ending at the exit code.

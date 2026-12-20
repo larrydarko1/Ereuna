@@ -6,8 +6,6 @@
  * skips if the worker's own run is under way. Exits 1 when the run was skipped
  * or a step failed, which the log names.
  */
-import 'dotenv/config';
-
 import { OHLCV_INDEXES, REFERENCE_INDEXES } from '@ereuna/shared';
 
 import { closeDb, connectDb } from '@/lib/db.js';

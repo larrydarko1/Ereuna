@@ -478,11 +478,11 @@ imports from outside. Charts outside it are hand-written SVG in `components/viz/
 scaled by `viewBox`.
 
 **API** — Express, Zod, MongoDB driver, Socket.IO, IORedis, Argon2, jsonwebtoken,
-otpauth (TOTP), Helmet, cors, cookie-parser, Pino, prom-client, dotenv. Rate limiting is not a
+otpauth (TOTP), Helmet, cors, cookie-parser, Pino, prom-client. Rate limiting is not a
 library: `lib/rate-limiters.ts` is a Redis-backed token bucket, so the tiers hold across
 replicas rather than per process.
 
-**Worker / Ingestor** — MongoDB driver, IORedis, Zod, prom-client, dotenv. Logging is
+**Worker / Ingestor** — MongoDB driver, IORedis, Zod, prom-client. Logging is
 the shared Pino instance, not a direct dependency of either. The ingestor's vendor socket
 uses Node's native `WebSocket`, so there's no client library.
 

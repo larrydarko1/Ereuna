@@ -16,8 +16,6 @@ import { portOf } from '@/__tests__/support/port.js';
 
 type Listener = () => void;
 
-vi.mock('dotenv/config', () => ({}));
-
 // The limiters are the one middleware here that needs a live Redis; the tiers
 // themselves are covered in `lib/__tests__/rate-limiters.test.ts`.
 vi.mock('@/lib/rate-limiters.js', () => {

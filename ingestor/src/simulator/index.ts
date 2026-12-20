@@ -8,7 +8,6 @@
  * own query, starting from their last real daily bar. The trades it prints
  * become real candles in whichever database the aggregator writes to.
  */
-import 'dotenv/config';
 import { parseArgs } from 'node:util';
 
 import { z } from 'zod';

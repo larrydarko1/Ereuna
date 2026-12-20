@@ -24,8 +24,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import { resolve } from 'node:path';
-
-import { config as loadEnv } from 'dotenv';
+import { parseEnv } from 'node:util';
 
 import { openApiDocument } from '@ereuna/shared/openapi';
 
@@ -64,7 +63,7 @@ function stopEverything(): void {
 }
 
 async function main(): Promise<number> {
-    Object.assign(process.env, loadEnv({ path: resolve(FUZZ_DIR, '..', '.env.e2e'), quiet: true }).parsed);
+    Object.assign(process.env, parseEnv(readFileSync(resolve(FUZZ_DIR, '..', '.env.e2e'), 'utf8')));
     await refuseRunningApi();
     installFuzzTools();
 

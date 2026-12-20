@@ -577,8 +577,8 @@ export default defineConfig({
         },
         'docker': { skip: 'No script ran it before larry upgrade.' },
         // `services` is the whole shape of the gate. Every rule is derived from it —
-        // which schema to read, which example documents it, which entry file dotenv
-        // must come first in, which local env to advise on, what .gitignore must and
+        // which schema to read, which example documents it, which entry the dev script
+        // runs with --env-file, which local env to advise on, what .gitignore must and
         // must not ignore — so adding a service is one entry and cannot half-apply.
         //
         // `canonicalGroups` is not a style rule. The exported `config` tree is a

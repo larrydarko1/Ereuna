@@ -6,8 +6,6 @@
  * session. Exits 1 when it was skipped for the lock, stopped at the plan's
  * request limit (run it again after the hour it logs), or could not run at all.
  */
-import 'dotenv/config';
-
 import { OHLCV_INDEXES, REFERENCE_INDEXES } from '@ereuna/shared';
 
 import { closeDb, connectDb } from '@/lib/db.js';
