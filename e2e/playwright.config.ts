@@ -37,11 +37,11 @@ export default defineConfig({
             command: 'npm --workspace api run dev',
             cwd: resolve(e2eDir, '..'),
             url: `${API_URL}/healthz`,
-            reuseExistingServer: !process.env['CI'],
+            // Never a server already running: a dev API serves the dev database, not ereuna_e2e
+            reuseExistingServer: false,
             timeout: 120_000,
             stdout: 'pipe',
             stderr: 'pipe',
-            // A server already running (reuseExistingServer) keeps its own LOG_FILE, if it has one
             env: { ...e2eEnv, LOG_FILE: API_LOG },
         },
         {
@@ -49,7 +49,8 @@ export default defineConfig({
             command: 'npm --workspace frontend run dev',
             cwd: resolve(e2eDir, '..'),
             url: FRONTEND_URL,
-            reuseExistingServer: !process.env['CI'],
+            // A dev frontend proxies to the dev API, so it is refused for the same reason
+            reuseExistingServer: false,
             timeout: 120_000,
         },
     ],
