@@ -1,6 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('dotenv/config', () => ({}));
 vi.mock('@/lib/config.js', () => ({
     config: { probe: { port: 9092, token: undefined }, pollIntervalMs: 10_000, shutdownTimeoutMs: 300 },
 }));

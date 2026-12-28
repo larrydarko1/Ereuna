@@ -42,8 +42,7 @@ export function hitTestPane(pane: Pane, x: Coordinate, y: Coordinate): HitTestRe
     }
     for (const source of sources) {
         if (
-            bestPrimitiveHit !== null &&
-            bestPrimitiveHit.source === source &&
+            bestPrimitiveHit?.source === source &&
             bestPrimitiveHit.hit.zOrder !== 'bottom' &&
             bestPrimitiveHit.hit.isBackground !== true
         ) {
@@ -64,8 +63,7 @@ export function hitTestPane(pane: Pane, x: Coordinate, y: Coordinate): HitTestRe
             };
         }
         if (
-            bestPrimitiveHit !== null &&
-            bestPrimitiveHit.source === source &&
+            bestPrimitiveHit?.source === source &&
             bestPrimitiveHit.hit.zOrder !== 'bottom' &&
             bestPrimitiveHit.hit.isBackground === true
         ) {

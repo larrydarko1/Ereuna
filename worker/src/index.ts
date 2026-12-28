@@ -5,7 +5,6 @@
  *   organize   the nightly batch: prices, fundamentals, statistics
  *   all        both in one process — the single-host default
  */
-import 'dotenv/config';
 import { OHLCV_INDEXES, REFERENCE_INDEXES } from '@ereuna/shared';
 import { startProbeServer } from '@ereuna/shared/service/probes';
 

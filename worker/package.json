@@ -6,18 +6,17 @@
     "author": "Lorenzo Mazzola",
     "type": "module",
     "scripts": {
-        "dev": "tsx watch src/index.ts",
-        "dev:aggregate": "WORKER_ROLE=aggregate tsx watch src/index.ts",
-        "dev:organize": "WORKER_ROLE=organize tsx watch src/index.ts",
-        "nightly": "WORKER_ROLE=organize tsx src/nightly.ts",
-        "backfill": "WORKER_ROLE=organize tsx src/backfill.ts",
+        "dev": "tsx watch --env-file=.env src/index.ts",
+        "dev:aggregate": "WORKER_ROLE=aggregate tsx watch --env-file=.env src/index.ts",
+        "dev:organize": "WORKER_ROLE=organize tsx watch --env-file=.env src/index.ts",
+        "nightly": "WORKER_ROLE=organize tsx --env-file=.env src/nightly.ts",
+        "backfill": "WORKER_ROLE=organize tsx --env-file=.env src/backfill.ts",
         "build": "tsc && tsc-alias",
         "typecheck": "tsc --noEmit",
         "test": "vitest run"
     },
     "dependencies": {
         "@ereuna/shared": "*",
-        "dotenv": "^18.0.9",
         "ioredis": "^6.0.0",
         "mongodb": "^7.10.1",
         "prom-client": "^15.1.3",

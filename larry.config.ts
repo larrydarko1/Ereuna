@@ -46,6 +46,10 @@ const LENGTH_BASELINE: Record<string, number> = {
 
 export default defineConfig({
     family: 'fullstack',
+    frontend: 'vue',
+    styling: 'scss',
+    database: 'mongo',
+    architecture: 'layered',
     gates: {
         'audit': {
             allowlist: [
@@ -58,7 +62,7 @@ export default defineConfig({
         //     under services/, lib/ and routes/ anywhere else. Composables (`useThing.ts`)
         //     and SFCs (`PascalCase.vue`) are the two named exceptions and live outside
         //     those directories, so the rule can be flat.
-        //   - lib/ and middleware/ owe a JSDoc block, services/ at least a one-line `//`,
+        //   - lib/ and middleware/ owe a JSDoc block, services/ an `Owns:` and a `Does NOT own:` line,
         //     frontend api/ modules a line naming the domain they wrap — and Vue SFCs none
         //     at all, because `defineProps` is the contract.
         //   - `@/` resolves in every workspace but packages/shared, which declares no alias,
@@ -81,7 +85,7 @@ export default defineConfig({
             ],
             headers: [
                 { files: /\/(lib|middleware)\/.*\.ts$/, require: 'jsdoc' },
-                { files: /\/services\/.*\.ts$/, require: 'comment' },
+                { files: /\/services\/.*\.ts$/, require: 'owns' },
                 { files: /^frontend\/src\/api\/.*\.ts$/, require: 'comment' },
                 { files: /\.vue$/, require: 'none' },
             ],
@@ -181,7 +185,7 @@ export default defineConfig({
         // the pre-launch domain, and the warning carries the launch checklist.
         'html-standards': {
             indexHtml: 'frontend/index.html',
-            baseScss: 'frontend/src/styles/_base.scss',
+            baseStylesheet: 'frontend/src/styles/_base.scss',
             require: [
                 'lang',
                 'charset',
@@ -209,11 +213,6 @@ export default defineConfig({
         // they inherit the toolchain facts — `engines`, `packageManager` — from the root,
         // so re-stating those per workspace is duplication that can silently drift.
         //
-        // `tildeAllowed` — TypeScript only. Its minor releases introduce new type errors,
-        // which makes a minor bump a code change rather than a dependency bump. Every
-        // other package takes `^`: an exact pin opts out of security patches while adding
-        // nothing, because package-lock.json is what actually pins the installed tree.
-        //
         // The Electron rules in the shared gate — entry point, `build.files`, `os` parity
         // — need no switch here. They fire on a `build` block and an electron-vite config,
         // and this repo has neither, so they stay silent on their own.
@@ -232,10 +231,6 @@ export default defineConfig({
                 'type',
             ],
             workspaceRequired: ['name', 'version', 'description', 'license', 'private', 'type'],
-            tildeAllowed: {
-                typescript:
-                    'Its minor releases introduce new type errors, so a minor bump is a code change, not a dependency bump.',
-            },
         },
         'pipeline': { skip: 'No script ran it before larry upgrade.' },
         'refactoring': { claudeCode: true },
@@ -486,12 +481,16 @@ export default defineConfig({
         // restore clears the API's two cache prefixes instead. When the rule learns to
         // take a scoped clear, `restore` goes back in.
         //
+        // Each service's `drain` is its shutdown in the order it runs, from what takes in
+        // work to what stores it. The api closes the gateway before the HTTP server, whose
+        // close waits on every open WebSocket. The worker stops the organizer and the
+        // probes, then flushes the aggregator's last candles before Mongo closes under
+        // them. The ingestor aborts the session and waits for it to unsubscribe upstream
+        // before its connections close.
+        //
         // NOT CONFIGURED, deliberately, so that their absence is a recorded decision rather
         // than an oversight:
         //   - `ops.wipe` and `productionRefusals`. The repo has no wipe or seed script.
-        //   - `drainOrder`. The worker reads a Redis stream, not BullMQ queues, so there are
-        //     no queue stages to drain in order; every service closes its Mongo client on
-        //     SIGTERM, which `services` checks.
         'db-drift': {
             manifest: 'packages/shared/src/db/indexes.ts',
             manifestSpecifier: '@ereuna/shared/db/indexes',
@@ -531,9 +530,38 @@ export default defineConfig({
             checksums: 'db/migrations/.checksums.json',
             appDirs: ['api/src', 'worker/src', 'ingestor/src', 'packages/shared/src'],
             services: [
-                { name: 'api', entry: 'api/src/index.ts' },
-                { name: 'worker', entry: 'worker/src/index.ts' },
-                { name: 'ingestor', entry: 'ingestor/src/index.ts' },
+                {
+                    name: 'api',
+                    entry: 'api/src/index.ts',
+                    drain: [
+                        { what: 'closing the socket gateway', pattern: /closeSocket\(\)/ },
+                        { what: 'closing the HTTP server', pattern: /server\.close\(/ },
+                        { what: 'closing the Mongo client', pattern: /closeDb\(\)/ },
+                        { what: 'closing Redis', pattern: /closeRedis\(\)/ },
+                    ],
+                },
+                {
+                    name: 'worker',
+                    entry: 'worker/src/index.ts',
+                    drain: [
+                        { what: 'stopping the organizer', pattern: /stopOrganizer\(\)/ },
+                        { what: 'closing the probes', pattern: /probes\.close\(\)/ },
+                        { what: "flushing the aggregator's last candles", pattern: /stopAggregator\(\)/ },
+                        { what: 'closing the Mongo client', pattern: /closeDb\(\)/ },
+                        { what: 'closing Redis', pattern: /closeRedis\(\)/ },
+                    ],
+                },
+                {
+                    name: 'ingestor',
+                    entry: 'ingestor/src/index.ts',
+                    drain: [
+                        { what: 'ending the vendor session', pattern: /shutdown\.abort\(\)/ },
+                        { what: 'closing the probes', pattern: /probes\.close\(\)/ },
+                        { what: 'waiting for the session to unsubscribe', pattern: /awaitSessionEnd\(\)\s*\.then/ },
+                        { what: 'closing the Mongo client', pattern: /closeDb\(\)/ },
+                        { what: 'closing Redis', pattern: /closeRedis\(\)/ },
+                    ],
+                },
             ],
             indexAppliers: [
                 { file: 'api/src/lib/db.ts', applies: ['INDEXES'] },
@@ -549,8 +577,8 @@ export default defineConfig({
         },
         'docker': { skip: 'No script ran it before larry upgrade.' },
         // `services` is the whole shape of the gate. Every rule is derived from it —
-        // which schema to read, which example documents it, which entry file dotenv
-        // must come first in, which local env to advise on, what .gitignore must and
+        // which schema to read, which example documents it, which entry the dev script
+        // runs with --env-file, which local env to advise on, what .gitignore must and
         // must not ignore — so adding a service is one entry and cannot half-apply.
         //
         // `canonicalGroups` is not a style rule. The exported `config` tree is a
@@ -695,7 +723,6 @@ export default defineConfig({
             config: 'api/src/lib/config.ts',
             envModule: 'packages/shared/src/config/env.ts',
             backendDirs: ['api/src', 'worker/src', 'ingestor/src'],
-            frontendDirs: ['frontend/src'],
             regexDirs: ['api/src', 'worker/src', 'ingestor/src', 'packages/shared/src'],
             auth: {
                 cookieFile: 'api/src/routes/identity/auth.ts',

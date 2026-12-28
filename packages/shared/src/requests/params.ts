@@ -28,16 +28,16 @@ export const logoParams = z.object({
     file: z.string().regex(/^[A-Z0-9][A-Z0-9.:-]{0,14}\.svg$/),
 });
 
-/** Every key the screener registry holds, whatever its kind. */
-const FILTER_KEYS = [...RANGE_FILTERS, ...ENUM_FILTERS, ...DATE_FILTERS, ...MA_FILTERS, ...FLAG_FILTERS].map(
-    (spec) => spec.key,
-);
-
 /** /portfolios/:number/trades/:id */
 export const tradeParams = portfolioParam.extend(idParam.shape);
 
 /** /watchlists/:name/tickers/:symbol */
 export const tickerParams = nameParam.extend(symbolParam.shape);
+
+/** Every key the screener registry holds, whatever its kind. */
+const FILTER_KEYS = [...RANGE_FILTERS, ...ENUM_FILTERS, ...DATE_FILTERS, ...MA_FILTERS, ...FLAG_FILTERS].map(
+    (spec) => spec.key,
+);
 
 /** /screeners/:name/filters/:filter — a key the screener registry holds. */
 export const filterParams = nameParam.extend({ filter: z.enum(FILTER_KEYS, 'Unknown screener filter') });

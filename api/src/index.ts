@@ -1,8 +1,7 @@
 /**
  * Entry point for the Ereuna API server.
- * Startup sequence:
- *  1. Load environment variables — must precede any module that reads config.
- *  2. Register middleware, in this order (order is load-bearing):
+ * Startup sequence (in development, the dev script's --env-file has loaded .env before this runs):
+ *  1. Register middleware, in this order (order is load-bearing):
  *       helmet       — secure response headers
  *       requestId    — correlation id + request-scoped logger; before anything
  *                      that can fail, so every error, a body that would not
@@ -15,11 +14,10 @@
  *       sanitizer    — refuses $-prefixed, dotted and prototype keys in body and query
  *       optionalAuth — resolves the token BEFORE the limiters, so they key by user
  *       rate limits  — applied per route group below
- *  3. Connect to MongoDB and apply the index manifest.
- *  4. Attach the Socket.IO gateway to the same HTTP server — one port, not two.
- *  5. Bind the port only once the database and the gateway are up.
+ *  2. Connect to MongoDB and apply the index manifest.
+ *  3. Attach the Socket.IO gateway to the same HTTP server — one port, not two.
+ *  4. Bind the port only once the database and the gateway are up.
  */
-import 'dotenv/config';
 import { createServer } from 'http';
 
 import cookieParser from 'cookie-parser';

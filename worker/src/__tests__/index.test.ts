@@ -4,7 +4,6 @@ import { OHLCV_INDEXES, REFERENCE_INDEXES } from '@ereuna/shared';
 
 import { fakeDb, type DbStub } from '@/__tests__/support/mongo.js';
 
-vi.mock('dotenv/config', () => ({}));
 /**
  * The entry point runs on import: it connects, applies indexes, starts the
  * probes and both roles, and installs the signal handlers. So every test here

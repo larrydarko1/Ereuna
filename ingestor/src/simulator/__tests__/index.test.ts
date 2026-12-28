@@ -5,7 +5,6 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
  * universe and its last bars, and starts the vendor. So each test re-imports
  * it with the flags it wants and asserts on what that import did.
  */
-vi.mock('dotenv/config', () => ({}));
 vi.mock('@/ingest/index.js', () => ({ loadUniverse: () => Promise.resolve(['AAPL', 'MSFT']) }));
 
 const calls: string[] = [];
